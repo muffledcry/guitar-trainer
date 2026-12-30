@@ -2,12 +2,12 @@
   "schema_version": 1,
   "repository": "muffledcry/guitar-trainer",
   "generated": "2026-12-30",
-  "scope": "Native milestone and sub-issue metadata only; issues already exist. No issue creation/deletion/closure/reparenting of unrelated issues.",
+  "scope": "Revision 2 — native milestone and sub-issue metadata only; existing #35 moves from M6 to M4 before registration. No issue creation/deletion/closure, unrelated reparenting, or body changes by registration tool.",
   "milestones": [
     {
       "key": "M4",
       "title": "v1.4.0 — Learning Path & Daily Practice",
-      "description": "Turn isolated exercises into a goal-directed, progressive teacher-like daily workflow. Prerequisites: #4, #10, #11, #12, #13 baseline work; do not duplicate or close existing issues.",
+      "description": "Deliver first-week musical payoff, self-directed learner goals and adaptive practice, personal song cards, secure local listening feedback and deliberate recording. Prerequisites: completed baseline #4/#10–#13; #35 is now an existing M4 child. No teacher, paid catalog, account or mic consent required for learner progression.",
       "umbrella": {
         "number": 16,
         "id": 7394538478,
@@ -38,13 +38,19 @@
           "id": 7394544840,
           "title": "v1.4.0: Skill evidence, practice journal and formative assessments",
           "marker": "<!-- guitar-mastery-roadmap:M4.4 -->"
+        },
+        {
+          "number": 35,
+          "id": 7394547316,
+          "title": "v1.4.0: Secure local listening, feedback and learner-owned performance recording",
+          "marker": "<!-- guitar-mastery-roadmap:M4.5 -->"
         }
       ]
     },
     {
       "key": "M5",
       "title": "v1.5.0 — Score, Repertoire & Playback",
-      "description": "Build a musically accurate score foundation, rich player and legally traceable repertoire library. Prerequisites: M4 learning basics; #11 parser safety/progress import; score model first, then rendering/editor/catalog integration.",
+      "description": "Deliver learner-visible score/library/playback vertical slices, starting with a private user-supplied or approved simple song, then broadening exact score and multivoice capability. Preserve M4 personal song goals.",
       "umbrella": {
         "number": 17,
         "id": 7394542896,
@@ -87,7 +93,7 @@
     {
       "key": "M6",
       "title": "v1.6.0 — Instrument, Technique & Feedback",
-      "description": "Teach both hands and real guitar mechanics while keeping the app honest about observed performance. Prerequisites: M4 competency plan, M5 score/fingering identity; #12 accessibility; live audio feedback gated by separate policy approval.",
+      "description": "Deepen instrument profiles, phrase-aware fingering, visual movement teaching and technique/early accompaniment; extend #35 M4 feedback only after qualification. Human teacher optional.",
       "umbrella": {
         "number": 18,
         "id": 7394543206,
@@ -118,19 +124,13 @@
           "id": 7394547068,
           "title": "v1.6.0: Fingerstyle independence and rhythm/acoustic accompaniment technique",
           "marker": "<!-- guitar-mastery-roadmap:M6.4 -->"
-        },
-        {
-          "number": 35,
-          "id": 7394547316,
-          "title": "v1.6.0: Optional local instrument-feedback pilot (policy approval required)",
-          "marker": "<!-- guitar-mastery-roadmap:M6.5 -->"
         }
       ]
     },
     {
       "key": "M7",
       "title": "v1.7.0 — Musicianship & Performance",
-      "description": "Build applied musical understanding, confident accompaniment, expressive real-music performance and improvisation. Prerequisites: M4 progression; M5 score/player/library; M6 instrument/technique.",
+      "description": "Extend M4 play-along into goal-specific applied theory, groove, rich accompaniment/improvisation and genre performance; independent transfer and enjoyment.",
       "umbrella": {
         "number": 19,
         "id": 7394543451,
@@ -167,7 +167,7 @@
     {
       "key": "M8",
       "title": "v1.8.0 — Composer & Arranger",
-      "description": "Make creativity and arranging a first-class learning tool using the same score model. Prerequisites: M5 score/notation/library/transport complete; M6 fingering; M7 applied theory.",
+      "description": "Original composition/arrangement and durable local projects, private user-material source preservation, whole-learner backup/export.",
       "umbrella": {
         "number": 20,
         "id": 7394543672,
@@ -204,7 +204,7 @@
     {
       "key": "M9",
       "title": "v2.0.0 — Mastery Platform & Usability",
-      "description": "Unify all capabilities into a coherent, accessible practice environment and demonstrate durable learning workflows. Prerequisites: M4–M8; UX and data safety delivered incrementally in each milestone; final integrated gates here.",
+      "description": "Integrated independent mastery, accessible workflows, optional human feedback and performance artifacts, secure audio and learning validity acceptance. Local-first distribution baseline.",
       "umbrella": {
         "number": 21,
         "id": 7394543897,
