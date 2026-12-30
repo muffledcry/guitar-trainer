@@ -270,59 +270,88 @@ object PracticeSheetPrinter {
         lines: List<String>,
     ) {
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-        val adapter = object : PrintDocumentAdapter() {
-            override fun onLayout(
-                oldAttributes: PrintAttributes?,
-                newAttributes: PrintAttributes,
-                cancellationSignal: CancellationSignal?,
-                callback: LayoutResultCallback,
-                extras: Bundle?,
-            ) {
-                if (cancellationSignal?.isCanceled == true) {
-                    callback.onLayoutCancelled()
-                    return
-                }
-                val info = PrintDocumentInfo.Builder("GuitarTrainer_Sheet.pdf")
-                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                    .setPageCount(1)
-                    .build()
-                callback.onLayoutFinished(info, true)
+        printManager.print("GuitarTrainer Practice Sheet", createAdapter(title, subtitle, lines), null)
+    }
+
+    internal fun createAdapter(
+        title: String,
+        subtitle: String,
+        lines: List<String>,
+    ): PrintDocumentAdapter = object : PrintDocumentAdapter() {
+        override fun onLayout(
+            oldAttributes: PrintAttributes?,
+            newAttributes: PrintAttributes,
+            cancellationSignal: CancellationSignal?,
+            callback: LayoutResultCallback,
+            extras: Bundle?,
+        ) {
+            if (cancellationSignal?.isCanceled == true) {
+                callback.onLayoutCancelled()
+                return
             }
+            val info = PrintDocumentInfo.Builder("GuitarTrainer_Sheet.pdf")
+                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                .setPageCount(1)
+                .build()
+            callback.onLayoutFinished(info, true)
+        }
 
-            override fun onWrite(
-                pages: Array<out PageRange>?,
-                destination: ParcelFileDescriptor,
-                cancellationSignal: CancellationSignal?,
-                callback: WriteResultCallback,
-            ) {
-                val doc = PdfDocument()
-                val pageInfo = PdfDocument.PageInfo.Builder(612, 792, 1).create()
-                val page = doc.startPage(pageInfo)
-                val canvas = page.canvas
-                val titlePaint = Paint().apply { textSize = 20f; isFakeBoldText = true; isAntiAlias = true }
-                val subPaint = Paint().apply { textSize = 13f; isAntiAlias = true }
-                val bodyPaint = Paint().apply { textSize = 12f; isAntiAlias = true }
-
-                canvas.drawText(title, 48f, 64f, titlePaint)
-                canvas.drawText(subtitle, 48f, 88f, subPaint)
-                var y = 128f
-                lines.forEach { line ->
-                    canvas.drawText(line, 48f, y, bodyPaint)
-                    y += 22f
+        override fun onWrite(
+            pages: Array<out PageRange>?,
+            destination: ParcelFileDescriptor,
+            cancellationSignal: CancellationSignal?,
+            callback: WriteResultCallback,
+        ) {
+            try {
+                FileOutputStream(destination.fileDescriptor).use { out ->
+                    writePdfDocument(title, subtitle, lines, out)
                 }
-                doc.finishPage(page)
-                try {
-                    FileOutputStream(destination.fileDescriptor).use { out ->
-                        doc.writeTo(out)
-                    }
-                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                } catch (e: Exception) {
-                    callback.onWriteFailed(e.message)
-                } finally {
-                    doc.close()
-                }
+                callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+            } catch (e: Exception) {
+                callback.onWriteFailed(e.message)
             }
         }
-        printManager.print("GuitarTrainer Practice Sheet", adapter, null)
+    }
+
+    internal data class PrintLine(val text: String, val x: Float, val y: Float, val textSize: Float, val bold: Boolean)
+
+    internal fun buildPrintLayout(
+        title: String,
+        subtitle: String,
+        lines: List<String>,
+    ): List<PrintLine> = buildList {
+        add(PrintLine(title, 48f, 64f, 20f, bold = true))
+        add(PrintLine(subtitle, 48f, 88f, 13f, bold = false))
+        var y = 128f
+        lines.forEach { line ->
+            add(PrintLine(line, 48f, y, 12f, bold = false))
+            y += 22f
+        }
+    }
+
+    internal fun writePdfDocument(
+        title: String,
+        subtitle: String,
+        lines: List<String>,
+        output: java.io.OutputStream,
+    ) {
+        val doc = PdfDocument()
+        try {
+            val pageInfo = PdfDocument.PageInfo.Builder(612, 792, 1).create()
+            val page = doc.startPage(pageInfo)
+            val canvas = page.canvas
+            buildPrintLayout(title, subtitle, lines).forEach { item ->
+                val paint = Paint().apply {
+                    textSize = item.textSize
+                    isFakeBoldText = item.bold
+                    isAntiAlias = true
+                }
+                canvas.drawText(item.text, item.x, item.y, paint)
+            }
+            doc.finishPage(page)
+            doc.writeTo(output)
+        } finally {
+            doc.close()
+        }
     }
 }
