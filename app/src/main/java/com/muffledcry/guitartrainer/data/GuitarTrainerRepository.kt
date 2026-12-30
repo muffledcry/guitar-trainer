@@ -1,5 +1,6 @@
 package com.muffledcry.guitartrainer.data
 
+import androidx.room.withTransaction
 import com.muffledcry.guitartrainer.domain.SpacedRepetitionCard
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,18 @@ interface GuitarTrainerRepository {
     suspend fun upsertSpacedRepetitionCard(card: SpacedRepetitionCard) {}
     suspend fun exportSnapshotJson(): String
     suspend fun importSnapshotJson(json: String): Int
+    suspend fun importSnapshotWithSummary(json: String): SnapshotImportSummary {
+        val count = importSnapshotJson(json)
+        return SnapshotImportSummary(
+            lessonsAdded = count,
+            lessonsUpdated = 0,
+            lessonsUnchanged = 0,
+            logsAdded = 0,
+            logsSkippedDuplicate = 0,
+            cardsMerged = 0,
+            conflictsResolved = 0,
+        )
+    }
 }
 
 internal fun SpacedRepetitionEntity.toDomain(): SpacedRepetitionCard = SpacedRepetitionCard(
@@ -48,6 +61,7 @@ class RoomGuitarTrainerRepository(
     private val lessonDao: LessonProgressDao,
     private val practiceDao: PracticeLogDao,
     private val spacedRepetitionDao: SpacedRepetitionDao? = null,
+    private val database: GuitarTrainerDatabase? = null,
 ) : GuitarTrainerRepository {
 
     private val json = Json {
@@ -99,16 +113,38 @@ class RoomGuitarTrainerRepository(
         return json.encodeToString(snapshot)
     }
 
-    override suspend fun importSnapshotJson(json: String): Int {
+    override suspend fun importSnapshotJson(json: String): Int =
+        importSnapshotWithSummary(json).totalSnapshotLessons
+
+    override suspend fun importSnapshotWithSummary(json: String): SnapshotImportSummary {
+        ProgressSnapshotMerger.validateRawJson(json)
         val snapshot = this.json.decodeFromString<ProgressSnapshot>(json)
-        lessonDao.upsertAll(snapshot.lessons)
-        if (snapshot.logs.isNotEmpty()) {
-            practiceDao.insertAll(snapshot.logs.map { it.copy(id = 0) })
+        ProgressSnapshotMerger.validateSnapshot(snapshot)
+
+        suspend fun applyMerge(): SnapshotImportSummary {
+            val result = ProgressSnapshotMerger.merge(
+                existingLessons = lessonDao.getAll(),
+                existingLogs = practiceDao.getAll(),
+                existingCards = spacedRepetitionDao?.getAll().orEmpty(),
+                incoming = snapshot,
+            )
+            if (result.lessonsToUpsert.isNotEmpty()) {
+                lessonDao.upsertAll(result.lessonsToUpsert)
+            }
+            if (result.logsToInsert.isNotEmpty()) {
+                practiceDao.insertAll(result.logsToInsert)
+            }
+            if (result.cardsToUpsert.isNotEmpty()) {
+                spacedRepetitionDao?.upsertAll(result.cardsToUpsert)
+            }
+            return result.summary
         }
-        if (snapshot.spacedRepetition.isNotEmpty()) {
-            spacedRepetitionDao?.upsertAll(snapshot.spacedRepetition)
+
+        return if (database != null) {
+            database.withTransaction { applyMerge() }
+        } else {
+            applyMerge()
         }
-        return snapshot.lessons.size
     }
 }
 
@@ -158,11 +194,33 @@ class InMemoryGuitarTrainerRepository : GuitarTrainerRepository {
         )
     }
 
-    override suspend fun importSnapshotJson(json: String): Int {
+    override suspend fun importSnapshotJson(json: String): Int =
+        importSnapshotWithSummary(json).totalSnapshotLessons
+
+    override suspend fun importSnapshotWithSummary(json: String): SnapshotImportSummary {
+        ProgressSnapshotMerger.validateRawJson(json)
         val snapshot = this.json.decodeFromString<ProgressSnapshot>(json)
-        lessonsFlow.value = snapshot.lessons
-        logsFlow.value = snapshot.logs
-        srsFlow.value = snapshot.spacedRepetition.map { it.toDomain() }
-        return snapshot.lessons.size
+        val result = ProgressSnapshotMerger.merge(
+            existingLessons = lessonsFlow.value,
+            existingLogs = logsFlow.value,
+            existingCards = srsFlow.value.map { it.toEntity() },
+            incoming = snapshot,
+        )
+        if (result.lessonsToUpsert.isNotEmpty()) {
+            val map = lessonsFlow.value.associateBy { it.lessonId }.toMutableMap()
+            result.lessonsToUpsert.forEach { map[it.lessonId] = it }
+            lessonsFlow.value = map.values.toList()
+        }
+        if (result.logsToInsert.isNotEmpty()) {
+            var nextId = (logsFlow.value.maxOfOrNull { it.id } ?: 0L) + 1L
+            val inserted = result.logsToInsert.map { it.copy(id = nextId++) }
+            logsFlow.value = (inserted + logsFlow.value).sortedByDescending { it.timestampEpochMs }
+        }
+        if (result.cardsToUpsert.isNotEmpty()) {
+            val map = srsFlow.value.associateBy { it.scopeKey to it.midi }.toMutableMap()
+            result.cardsToUpsert.forEach { map[it.scopeKey to it.midi] = it.toDomain() }
+            srsFlow.value = map.values.toList()
+        }
+        return result.summary
     }
 }

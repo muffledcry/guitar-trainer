@@ -34,6 +34,7 @@ class RoomPersistenceTest {
             db.lessonProgressDao(),
             db.practiceLogDao(),
             db.spacedRepetitionDao(),
+            database = db,
         )
     }
 
@@ -184,5 +185,31 @@ class RoomPersistenceTest {
             migratedDb.close()
             dbFile.delete()
         }
+    }
+
+    @Test
+    fun transactionalImport_mergesDeduplicatesAndLeavesLocalStateIntactOnError() = runTest {
+        repository.recordLessonCompletion("lesson_01_open_strings", 95, nowMs = 1000L)
+        repository.recordPracticeLog("Drill", "Existing log", 90, nowMs = 2000L)
+
+        val snapshot = repository.exportSnapshotJson()
+        val firstSummary = repository.importSnapshotWithSummary(snapshot)
+        assertEquals(0, firstSummary.lessonsAdded)
+        assertEquals(0, firstSummary.logsAdded)
+        assertEquals(1, firstSummary.logsSkippedDuplicate)
+        assertEquals(1, repository.observePracticeLogs().first().size)
+
+        val invalidJson = """
+            {"schemaVersion":2,"lessons":[{"lessonId":"lesson_02_new","completed":true,"bestScorePercent":101,"updatedAtEpochMs":500}],"logs":[]}
+        """.trimIndent()
+        var threw = false
+        try {
+            repository.importSnapshotWithSummary(invalidJson)
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertEquals(1, repository.observeLessonProgress().first().size)
+        assertEquals(95, repository.observeLessonProgress().first().first().bestScorePercent)
     }
 }

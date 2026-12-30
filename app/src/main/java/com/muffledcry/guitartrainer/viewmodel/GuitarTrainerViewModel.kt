@@ -1432,9 +1432,18 @@ class GuitarTrainerViewModel(
     suspend fun exportProgressJson(): String = repository.exportSnapshotJson()
 
     suspend fun importProgressJson(json: String): Int {
-        val count = repository.importSnapshotJson(json)
-        _uiState.update { it.copy(statusMessage = "Imported progress for $count lessons") }
-        return count
+        return try {
+            val summary = repository.importSnapshotWithSummary(json)
+            _uiState.update { it.copy(statusMessage = summary.toStatusMessage()) }
+            summary.totalSnapshotLessons
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(statusMessage = "Import failed: ${error.message ?: "Invalid backup JSON."}")
+            }
+            0
+        }
     }
 
     override fun onCleared() {
