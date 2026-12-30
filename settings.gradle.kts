@@ -26,9 +26,8 @@ dependencyResolutionManagement {
   }
 }
 
-plugins {
-  id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-}
+// This project uses the installed JDK (Java 17 bytecode target) and
+// does not declare a managed Java toolchain. Avoid an unused download plugin.
 
 rootProject.name = "Guitar Trainer"
 

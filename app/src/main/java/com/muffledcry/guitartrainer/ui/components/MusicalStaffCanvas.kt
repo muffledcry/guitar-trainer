@@ -14,6 +14,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -36,6 +38,42 @@ import com.muffledcry.guitartrainer.domain.StaffMapper
 import com.muffledcry.guitartrainer.domain.StaffNote
 import kotlin.math.abs
 
+private data class StaffGeometry(
+    val gap: Float, val bottomY: Float, val left: Float, val right: Float,
+    val keyStart: Float, val keySpacing: Float, val notesStart: Float, val usableWidth: Float,
+    val noteCenters: List<Offset>,
+)
+
+private fun staffGeometry(width: Float, height: Float, notes: List<StaffNote>, key: KeySignature, stacked: Boolean): StaffGeometry {
+    val lowStep = minOf(-5, notes.minOfOrNull { it.diatonicStepFromE4 } ?: 0)
+    val highStep = maxOf(11, notes.maxOfOrNull { it.diatonicStepFromE4 } ?: 8)
+    val left = 16f
+    val right = (width - 16f).coerceAtLeast(left + 1f)
+    val keyCount = key.keySignatureSteps.size
+    // Fit both the real ledger-line range and the key/accidental space.
+    val gap = minOf(height / 14f, (height - 32f).coerceAtLeast(1f) * 2f / (highStep - lowStep + 2),
+        ((right - left) / (8f + keyCount * 0.95f)).coerceAtLeast(1f))
+    val half = gap / 2f
+    val bottom = (height * 0.62f).coerceIn(12f + highStep * half,
+        maxOf(12f + highStep * half, height - 20f + lowStep * half))
+    val keyStart = left + gap * 3.4f
+    val spacing = gap * 0.95f
+    val notesStart = keyStart + keyCount * spacing + gap * 1.2f
+    val usable = (right - notesStart - gap).coerceAtLeast(1f)
+    val radius = gap * 0.62f
+    var prior: Int? = null
+    var shifted = false
+    val centers = notes.mapIndexed { i, note ->
+        val base = if (stacked) notesStart + usable * 0.42f else notesStart + usable / notes.size.coerceAtLeast(1) * (i + 0.5f)
+        val x = if (stacked && prior != null && abs(note.diatonicStepFromE4 - prior!!) <= 1 && !shifted) {
+            shifted = true; base + radius * 1.85f
+        } else { shifted = false; base }
+        prior = note.diatonicStepFromE4
+        Offset(x, bottom - note.diatonicStepFromE4 * half)
+    }
+    return StaffGeometry(gap, bottom, left, right, keyStart, spacing, notesStart, usable, centers)
+}
+
 @Composable
 fun MusicalStaffView(
     keySignature: KeySignature,
@@ -44,7 +82,10 @@ fun MusicalStaffView(
     selectedMidi: Int?,
     onNoteTapped: (midi: Int) -> Unit,
     modifier: Modifier = Modifier,
+    showNoteLabels: Boolean = true,
+    interactive: Boolean = true,
 ) {
+    val latestTap by rememberUpdatedState(onNoteTapped)
     val density = LocalDensity.current
     val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -110,41 +151,25 @@ fun MusicalStaffView(
                     .semantics {
                         contentDescription = "Musical treble staff showing ${displayedNotes.size} notes in ${keySignature.displayName}"
                     }
-                    .pointerInput(displayedNotes, isStackedChord) {
-                        detectTapGestures { tap ->
+                    .pointerInput(displayedNotes, isStackedChord, keySignature, interactive) {
+                        if (interactive) detectTapGestures { tap ->
                             if (displayedNotes.isEmpty() || size.width <= 0) return@detectTapGestures
-                            val staffStartX = size.width * 0.16f + abs(keySignature.sharpCount) * 14f
-                            val usableW = (size.width - staffStartX - 32f).coerceAtLeast(60f)
-                            val lineGap = size.height / 14f
-                            val bottomLineY = size.height * 0.62f
-
-                            var bestMidi: Int? = null
-                            var bestDist = Float.MAX_VALUE
-                            displayedNotes.forEachIndexed { idx, note ->
-                                val nx = if (isStackedChord) {
-                                    staffStartX + usableW * 0.42f
-                                } else {
-                                    val stepX = usableW / displayedNotes.size.coerceAtLeast(1)
-                                    staffStartX + stepX * (idx + 0.5f)
-                                }
-                                val ny = bottomLineY - note.diatonicStepFromE4 * (lineGap / 2f)
-                                val dist = (tap - Offset(nx, ny)).getDistance()
-                                if (dist < bestDist) {
-                                    bestDist = dist
-                                    bestMidi = note.midi
-                                }
+                            val layout = staffGeometry(size.width.toFloat(), size.height.toFloat(), displayedNotes, keySignature, isStackedChord)
+                            val closest = layout.noteCenters.indices.minByOrNull { (tap - layout.noteCenters[it]).getDistance() }
+                            if (closest != null && (tap - layout.noteCenters[closest]).getDistance() <= maxOf(layout.gap * 2f, 20f)) {
+                                latestTap(displayedNotes[closest].midi)
                             }
-                            bestMidi?.let(onNoteTapped)
                         }
                     }
             ) {
                 if (size.minDimension <= 0f) return@Canvas
 
-                val lineGap = size.height / 14f
+                val layout = staffGeometry(size.width, size.height, displayedNotes, keySignature, isStackedChord)
+                val lineGap = layout.gap
                 val halfStepY = lineGap / 2f
-                val bottomLineY = size.height * 0.62f // E4 (step 0)
-                val leftMargin = 16f
-                val rightMargin = size.width - 16f
+                val bottomLineY = layout.bottomY
+                val leftMargin = layout.left
+                val rightMargin = layout.right
 
                 // Draw 5 horizontal treble staff lines (steps 0, 2, 4, 6, 8)
                 for (i in 0..4) {
@@ -176,8 +201,8 @@ fun MusicalStaffView(
                 )
 
                 // Draw Key Signature sharps / flats
-                val keyStartX = leftMargin + lineGap * 3.4f
-                val accSpacing = lineGap * 0.95f
+                val keyStartX = layout.keyStart
+                val accSpacing = layout.keySpacing
                 symbolPaint.textSize = lineGap * 1.65f
                 val keyAccSymbol = if (keySignature.sharpCount > 0) "♯" else "♭"
                 keySignature.keySignatureSteps.forEachIndexed { idx, step ->
@@ -186,32 +211,15 @@ fun MusicalStaffView(
                     drawContext.canvas.nativeCanvas.drawText(keyAccSymbol, x, y, symbolPaint)
                 }
 
-                val notesStartX = keyStartX + keySignature.keySignatureSteps.size * accSpacing + lineGap * 1.2f
-                val usableW = (rightMargin - notesStartX - lineGap).coerceAtLeast(60f)
+                val notesStartX = layout.notesStart
+                val usableW = layout.usableWidth
                 val noteRadiusX = lineGap * 0.62f
                 val noteRadiusY = lineGap * 0.44f
 
-                // Compute X positions (handling seconds offset in stacked chord mode)
-                var prevChordStep: Int? = null
-                var shiftedPrev = false
-
                 displayedNotes.forEachIndexed { idx, note ->
-                    val ny = bottomLineY - note.diatonicStepFromE4 * halfStepY
-                    val baseX = if (isStackedChord) {
-                        notesStartX + usableW * 0.42f
-                    } else {
-                        val stepX = usableW / displayedNotes.size.coerceAtLeast(1)
-                        notesStartX + stepX * (idx + 0.5f)
-                    }
-
-                    val nx = if (isStackedChord && prevChordStep != null && abs(note.diatonicStepFromE4 - prevChordStep!!) <= 1 && !shiftedPrev) {
-                        shiftedPrev = true
-                        baseX + noteRadiusX * 1.85f
-                    } else {
-                        shiftedPrev = false
-                        baseX
-                    }
-                    prevChordStep = note.diatonicStepFromE4
+                    val center = layout.noteCenters[idx]
+                    val nx = center.x
+                    val ny = center.y
 
                     // Ledger lines below E4 (steps -2, -4, -6, -8)
                     if (note.diatonicStepFromE4 <= -2) {
@@ -281,7 +289,7 @@ fun MusicalStaffView(
                     }
 
                     // Note name label below staff (or beside stacked chord)
-                    if (!isStackedChord) {
+                    if (showNoteLabels && !isStackedChord) {
                         captionPaint.color = fill.toArgb()
                         drawContext.canvas.nativeCanvas.drawText(
                             note.noteName,
@@ -293,7 +301,7 @@ fun MusicalStaffView(
                 }
 
                 // In stacked chord mode, list chord tone names neatly to the right
-                if (isStackedChord && displayedNotes.isNotEmpty()) {
+                if (showNoteLabels && isStackedChord && displayedNotes.isNotEmpty()) {
                     val summaryX = notesStartX + usableW * 0.72f
                     captionPaint.color = labelColor.toArgb()
                     captionPaint.textSize = 11.5f * density.density

@@ -475,7 +475,7 @@ fun SheetMusicWorkspace(
             )
 
             InteractiveFretboard(
-                tuning = state.tuning,
+                tuning = state.activeSheetPiece.tuning,
                 notes = state.activeFretboardNotes,
                 activeFretWindow = null,
                 selectedMidi = state.selectedMidi,

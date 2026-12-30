@@ -97,7 +97,10 @@ enum class GuitarTuning(
         displayName = "DADGAD (D A D G A D)",
         openStringMidi = listOf(38, 45, 50, 55, 57, 62),
         stringLabels = listOf("D", "A", "D", "G", "A", "d"),
-    );
+    ),
+    HALF_STEP_DOWN("Half-step down (Eb Ab Db Gb Bb eb)", listOf(39, 44, 49, 54, 58, 63), listOf("Eb", "Ab", "Db", "Gb", "Bb", "eb")),
+    OPEN_G("Open G (D G D G B D)", listOf(38, 43, 50, 55, 59, 62), listOf("D", "G", "D", "G", "B", "d")),
+    OPEN_D("Open D (D A D F# A D)", listOf(38, 45, 50, 54, 57, 62), listOf("D", "A", "D", "F#", "A", "d"));
 
     fun midiAt(stringIndex: Int, fret: Int): Int = openStringMidi[stringIndex] + fret
 
@@ -121,15 +124,37 @@ object NoteSpelling {
         "R", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"
     )
 
+    private val letterNames = listOf("C", "D", "E", "F", "G", "A", "B")
+    private val naturalPitchClasses = listOf(0, 2, 4, 5, 7, 9, 11)
+
+    /** Prefer the actual diatonic spelling of this key (e.g. E# in F# major). */
     fun spellPitchClass(pitchClass: Int, keySignature: KeySignature): String {
-        val pc = ((pitchClass % 12) + 12) % 12
+        val pc = Math.floorMod(pitchClass, 12)
+        val altered = keySignature.alteredLetterAccidental
+        for (letter in letterNames.indices) {
+            val accidental = altered[letter] ?: Accidental.NONE
+            val offset = when (accidental) { Accidental.SHARP -> 1; Accidental.FLAT -> -1; else -> 0 }
+            if (Math.floorMod(naturalPitchClasses[letter] + offset, 12) == pc) {
+                return letterNames[letter] + when (accidental) { Accidental.SHARP -> "#"; Accidental.FLAT -> "b"; else -> "" }
+            }
+        }
         return if (keySignature.preferFlats) FLAT_NAMES[pc] else SHARP_NAMES[pc]
     }
 
+    internal data class SpelledPitch(val name: String, val letter: Int, val accidental: Accidental, val octave: Int)
+
+    internal fun spellMidi(midi: Int, keySignature: KeySignature): SpelledPitch {
+        val name = spellPitchClass(midi, keySignature)
+        val letter = letterNames.indexOf(name.take(1))
+        val accidental = when { name.endsWith("#") -> Accidental.SHARP; name.endsWith("b") -> Accidental.FLAT; else -> Accidental.NONE }
+        val offset = when (accidental) { Accidental.SHARP -> 1; Accidental.FLAT -> -1; else -> 0 }
+        val octave = Math.floorDiv(midi - naturalPitchClasses[letter] - offset, 12) - 1
+        return SpelledPitch(name, letter, accidental, octave)
+    }
+
     fun spellPitchClassWithOctave(midi: Int, keySignature: KeySignature): String {
-        val name = spellPitchClass(midi % 12, keySignature)
-        val octave = (midi / 12) - 1
-        return "$name$octave"
+        val spelled = spellMidi(midi, keySignature)
+        return "${spelled.name}${spelled.octave}"
     }
 
     fun intervalLabel(semitonesFromRoot: Int): String {
@@ -152,20 +177,6 @@ data class StaffNote(
 )
 
 object StaffMapper {
-    // Letter indices: C=0, D=1, E=2, F=3, G=4, A=5, B=6
-    private val SHARP_LETTER_INDEX = intArrayOf(0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6)
-    private val SHARP_ACCIDENTAL = arrayOf(
-        Accidental.NONE, Accidental.SHARP, Accidental.NONE, Accidental.SHARP,
-        Accidental.NONE, Accidental.NONE, Accidental.SHARP, Accidental.NONE,
-        Accidental.SHARP, Accidental.NONE, Accidental.SHARP, Accidental.NONE,
-    )
-    private val FLAT_LETTER_INDEX = intArrayOf(0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6)
-    private val FLAT_ACCIDENTAL = arrayOf(
-        Accidental.NONE, Accidental.FLAT, Accidental.NONE, Accidental.FLAT,
-        Accidental.NONE, Accidental.NONE, Accidental.FLAT, Accidental.NONE,
-        Accidental.FLAT, Accidental.NONE, Accidental.FLAT, Accidental.NONE,
-    )
-
     /**
      * Maps a sounding guitar MIDI note onto the standard 8vb treble staff.
      * Guitar is a transposing instrument written 1 octave higher than it sounds,
@@ -177,12 +188,11 @@ object StaffMapper {
         isRoot: Boolean = false,
         degreeLabel: String = "",
     ): StaffNote {
-        val pc = ((soundingMidi % 12) + 12) % 12
-        val soundingOctave = (soundingMidi / 12) - 1
+        val spelled = NoteSpelling.spellMidi(soundingMidi, keySignature)
+        val soundingOctave = spelled.octave
         val writtenOctave = soundingOctave + 1
-
-        val letterIdx = if (keySignature.preferFlats) FLAT_LETTER_INDEX[pc] else SHARP_LETTER_INDEX[pc]
-        val intrinsicAcc = if (keySignature.preferFlats) FLAT_ACCIDENTAL[pc] else SHARP_ACCIDENTAL[pc]
+        val letterIdx = spelled.letter
+        val intrinsicAcc = spelled.accidental
 
         // E4 has letterIdx = 2 and writtenOctave = 4 -> absolute diatonic index = 4 * 7 + 2 = 30
         val absoluteDiatonic = writtenOctave * 7 + letterIdx
@@ -195,7 +205,7 @@ object StaffMapper {
             else -> intrinsicAcc
         }
 
-        val name = NoteSpelling.spellPitchClass(pc, keySignature)
+        val name = spelled.name
         return StaffNote(
             midi = soundingMidi,
             noteName = name,

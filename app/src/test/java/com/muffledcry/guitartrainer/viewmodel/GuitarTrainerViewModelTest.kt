@@ -4,6 +4,11 @@ import com.muffledcry.guitartrainer.audio.KarplusStrongSynthesizer
 import com.muffledcry.guitartrainer.audio.NoOpGuitarAudioPlayer
 import com.muffledcry.guitartrainer.data.InMemoryGuitarTrainerRepository
 import com.muffledcry.guitartrainer.domain.ChordQuality
+import com.muffledcry.guitartrainer.domain.FretPosition
+import com.muffledcry.guitartrainer.domain.GuitarTuning
+import com.muffledcry.guitartrainer.domain.MasteryConfig
+import com.muffledcry.guitartrainer.domain.MasteryMode
+import com.muffledcry.guitartrainer.domain.MasteryOutcome
 import com.muffledcry.guitartrainer.domain.KeySignature
 import com.muffledcry.guitartrainer.domain.LessonCatalog
 import com.muffledcry.guitartrainer.domain.PositionSystem
@@ -177,4 +182,78 @@ class GuitarTrainerViewModelTest {
         assertEquals("Custom Riff", viewModel.uiState.value.activeSheetPiece.title)
         assertEquals(110, viewModel.uiState.value.sheetBpm)
     }
+    @Test
+    fun masteryFreezesSettingsScoresOnceAndPersistsCompletedRoundOnly() = runTest {
+        viewModel.selectDestination(AppDestination.DRILL)
+        viewModel.selectDrillSubTab(DrillSubTab.MASTERY)
+        val config = MasteryConfig(mode = MasteryMode.STAFF_TO_FRET, firstFret = 0, lastFret = 0,
+            stringMask = 1, questionCount = 2)
+        assertTrue(viewModel.startMastery(config))
+        viewModel.selectTuning(GuitarTuning.OPEN_D)
+        assertEquals(GuitarTuning.STANDARD, viewModel.uiState.value.masteryRound!!.config.tuning)
+        assertTrue(viewModel.uiState.value.activeStaffNotes.isEmpty())
+        assertTrue(viewModel.uiState.value.activeFretboardNotes.isEmpty())
+
+        viewModel.answerMasteryPosition(FretPosition(0, 0))
+        viewModel.answerMasteryPosition(FretPosition(0, 0))
+        assertEquals(1, viewModel.uiState.value.masteryRound!!.answered)
+        assertEquals(MasteryOutcome.CORRECT, viewModel.uiState.value.masteryRound!!.feedback!!.outcome)
+        assertTrue(viewModel.uiState.value.activeStaffNotes.isNotEmpty())
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.practiceLogs.none { it.mode == "Fretboard Mastery" })
+
+        viewModel.advanceMastery()
+        viewModel.revealMastery()
+        viewModel.revealMastery()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.practiceLogs.count { it.mode == "Fretboard Mastery" })
+        assertEquals(50, viewModel.uiState.value.practiceLogs.first { it.mode == "Fretboard Mastery" }.scorePercent)
+        viewModel.advanceMastery()
+        assertTrue(viewModel.uiState.value.masteryRound!!.finished)
+        viewModel.advanceMastery()
+        assertEquals(1, viewModel.uiState.value.practiceLogs.count { it.mode == "Fretboard Mastery" })
+    }
+
+    @Test
+    fun legacyDrillDoesNotExposeSelectedNotesBeforeAnswer() = runTest {
+        viewModel.selectDestination(AppDestination.DRILL)
+        val q = viewModel.uiState.value.currentDrill!!
+        org.junit.Assert.assertNull(viewModel.uiState.value.selectedMidi)
+        assertTrue(viewModel.uiState.value.activeStaffNotes.isEmpty())
+        assertTrue(viewModel.uiState.value.activeFretboardNotes.isEmpty())
+        viewModel.hearDrillPitch()
+        assertTrue(audioPlayer.playedNotes.contains(q.targetMidi))
+        org.junit.Assert.assertNull(viewModel.uiState.value.selectedMidi)
+        viewModel.answerDrill("invalid")
+        assertEquals(0, viewModel.uiState.value.drillTotalCount)
+        viewModel.answerDrill(q.correctNoteName)
+        assertEquals(q.targetMidi, viewModel.uiState.value.selectedMidi)
+        assertTrue(viewModel.uiState.value.activeStaffNotes.isNotEmpty())
+    }
+
+    @Test
+    fun incompleteQuizAndDuplicateSubmissionDoNotCreateCompletionLogs() = runTest {
+        val lesson = LessonCatalog.allLessons.first()
+        viewModel.selectLesson(lesson.id)
+        viewModel.submitLessonQuiz()
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.completedLessonsCount)
+        assertTrue(viewModel.uiState.value.practiceLogs.isEmpty())
+        lesson.quizQuestions.forEachIndexed { index, q -> viewModel.selectQuizOption(index, q.correctIndex) }
+        viewModel.submitLessonQuiz()
+        viewModel.submitLessonQuiz()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.completedLessonsCount)
+        assertEquals(1, viewModel.uiState.value.practiceLogs.count { it.mode == "Lesson" })
+    }
+
+    @Test
+    fun sheetFretInputUsesSelectedPiecesTuningNotExploreTuning() {
+        viewModel.selectTuning(GuitarTuning.OPEN_D)
+        viewModel.selectDestination(AppDestination.SHEET)
+        val piece = viewModel.uiState.value.activeSheetPiece
+        viewModel.onFretTapped(0, 0)
+        assertEquals(piece.tuning.midiAt(0, 0), viewModel.uiState.value.selectedMidi)
+    }
+
 }

@@ -14,8 +14,8 @@ android {
         applicationId = "com.muffledcry.guitartrainer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -117,7 +117,12 @@ dependencies {
     // Debug tooling & Antigravity Bridge
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
-    debugImplementation(files("/home/droid/.local/lib/antigravity/antigravity-bridge.aar"))
+    // Optional local development tooling. Ordinary clean clones and CI do
+    // not require a machine-specific AAR; Antigravity may opt in explicitly.
+    val configuredBridge = providers.gradleProperty("antigravityBridgeAar").orNull
+    val bridge = file(configuredBridge ?: "/home/droid/.local/lib/antigravity/antigravity-bridge.aar")
+    if (configuredBridge != null) require(bridge.isFile) { "Configured Antigravity bridge AAR does not exist." }
+    if (bridge.isFile) debugImplementation(files(bridge))
 
     // Local Unit & Robolectric UI Tests
     testImplementation(libs.junit)

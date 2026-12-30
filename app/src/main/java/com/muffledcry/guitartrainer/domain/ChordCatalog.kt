@@ -162,49 +162,84 @@ object ChordCatalog {
         tuning: GuitarTuning = GuitarTuning.STANDARD,
         maxFret: Int = 15,
     ): List<ChordVoicing> {
-        val root = ((rootPitchClass % 12) + 12) % 12
-        val templates = templatesByQuality[quality].orEmpty()
+        require(maxFret in 0..24)
+        val root = Math.floorMod(rootPitchClass, 12)
+        val wanted = quality.intervals.map { (root + it) % 12 }.toSet()
+        val standard = GuitarTuning.STANDARD.openStringMidi
         val results = mutableListOf<ChordVoicing>()
+        fun isExact(frets: List<Int?>): Boolean {
+            if (frets.any { it != null && it !in 0..maxFret }) return false
+            val actual = frets.mapIndexedNotNull { string, fret -> fret?.let { tuning.midiAt(string, it) % 12 } }.toSet()
+            if (actual != wanted) return false
+            val stopped = frets.filterNotNull().filter { it > 0 }
+            return stopped.isEmpty() || stopped.max() - stopped.min() <= 4
+        }
 
-        templates.forEachIndexed { idx, template ->
-            val openPc = tuning.openStringMidi[template.rootStringIndex] % 12
-            val baseRootFret = ((root - openPc) + 12) % 12
-            val minRel = template.relativeFrets.filterNotNull().minOrNull() ?: 0
-
-            // Try low octave and +12 octave if low doesn't fit or if upper position is within maxFret
-            val candidateRoots = listOf(baseRootFret, baseRootFret + 12).distinct()
-            for (rootFret in candidateRoots) {
-                if (rootFret + minRel < 0) continue
-                val computedFrets = template.relativeFrets.map { rel -> rel?.let { it + rootFret } }
-                val highest = computedFrets.filterNotNull().maxOrNull() ?: 0
-                if (highest > maxFret) continue
-
-                val lowest = computedFrets.filterNotNull().minOrNull() ?: 0
-                val isOpen = computedFrets.any { it == 0 }
-                val posLabel = if (isOpen) {
-                    "Open ${template.shapeName}"
-                } else {
-                    "${template.shapeName} · Fret $lowest"
+        templatesByQuality[quality].orEmpty().forEachIndexed { idx, template ->
+            // Templates describe standard-tuning sounding pitches. Translate
+            // those pitches into the actual tuning, not just the root fret.
+            val rootBase = Math.floorMod(root - standard[template.rootStringIndex], 12)
+            for (rootFret in listOf(rootBase - 12, rootBase, rootBase + 12, rootBase + 24).distinct()) {
+                val frets = template.relativeFrets.mapIndexed { string, rel ->
+                    rel?.let { standard[string] + rootFret + it - tuning.openStringMidi[string] }
                 }
-
+                if (!isExact(frets)) continue
+                val deltas = template.relativeFrets.indices.filter { template.relativeFrets[it] != null }
+                    .map { standard[it] - tuning.openStringMidi[it] }.distinct()
+                val unchangedShape = deltas.size == 1
+                val actualRoot = rootFret + (standard[template.rootStringIndex] - tuning.openStringMidi[template.rootStringIndex])
+                val shape = if (unchangedShape) template.shapeName else "Retuned ${template.shapeName}"
+                val isOpen = frets.any { it == 0 }
+                val lowest = frets.filterNotNull().filter { it > 0 }.minOrNull() ?: 0
                 results += ChordVoicing(
                     id = "${root}_${quality.name}_${idx}_$rootFret",
-                    name = posLabel,
-                    cagedShape = template.cagedLabel,
+                    name = if (isOpen) "Open $shape" else "$shape · Fret $lowest",
+                    cagedShape = if (unchangedShape) template.cagedLabel else "Retuned",
                     rootPitchClass = root,
                     quality = quality,
-                    frets = computedFrets,
-                    fingers = if (isOpen) {
-                        computedFrets.mapIndexed { sIdx, f -> if (f == 0) null else template.fingers[sIdx] }
-                    } else {
-                        template.fingers
-                    },
-                    barreFret = if (!isOpen && template.usesBarreAtRoot && rootFret > 0) rootFret else null,
+                    frets = frets,
+                    fingers = if (unchangedShape) frets.mapIndexed { string, fret ->
+                        if (fret == null || fret == 0) null else template.fingers[string]
+                    } else List(6) { null },
+                    barreFret = if (unchangedShape && !isOpen && template.usesBarreAtRoot && actualRoot > 0) actualRoot else null,
                 )
             }
         }
 
-        return results.sortedWith(compareBy<ChordVoicing> { it.baseFret }.thenBy { it.name })
-            .distinctBy { it.frets }
+        // Some qualities/tunings have no intact standard shape. Find a few
+        // exact alternatives within four frets; never label a chord whose
+        // sounded pitch classes disagree with its quality.
+        val distinct = results.distinctBy { it.frets }.toMutableList()
+        if (distinct.size < 3) {
+            val seen = distinct.map { it.frets }.toMutableSet()
+            for (anchor in 1..maxFret.coerceAtLeast(1)) {
+                if (distinct.size >= 5) break
+                val choices = tuning.openStringMidi.indices.map { string ->
+                    (listOf(0) + (anchor..minOf(anchor + 4, maxFret)).toList())
+                        .distinct().filter { it in 0..maxFret && tuning.midiAt(string, it) % 12 in wanted } + listOf<Int?>(null)
+                }
+                fun search(string: Int, frets: List<Int?>, heard: Set<Int>) {
+                    if (distinct.size >= 5 || wanted.size - heard.size > choices.size - string) return
+                    if (string == choices.size) {
+                        if (heard != wanted || !isExact(frets) || !seen.add(frets)) return
+                        val base = frets.filterNotNull().filter { it > 0 }.minOrNull() ?: 0
+                        distinct += ChordVoicing(
+                            id = "${root}_${quality.name}_exact_${frets.joinToString("_") { it?.toString() ?: "x" }}",
+                            name = "Exact voicing · Fret $base", cagedShape = "Alternate",
+                            rootPitchClass = root, quality = quality, frets = frets,
+                            fingers = List(6) { null },
+                        )
+                        return
+                    }
+                    for (fret in choices[string]) {
+                        search(string + 1, frets + fret, if (fret == null) heard else heard + (tuning.midiAt(string, fret) % 12))
+                        if (distinct.size >= 5) break
+                    }
+                }
+                search(0, emptyList(), emptySet())
+            }
+        }
+        return distinct.sortedWith(compareBy<ChordVoicing> { it.baseFret }.thenBy { it.name })
+
     }
 }

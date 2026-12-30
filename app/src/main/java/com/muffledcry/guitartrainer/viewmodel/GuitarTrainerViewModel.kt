@@ -14,6 +14,10 @@ import com.muffledcry.guitartrainer.domain.EarTrainingEngine
 import com.muffledcry.guitartrainer.domain.EarTrainingMode
 import com.muffledcry.guitartrainer.domain.EarTrainingQuestion
 import com.muffledcry.guitartrainer.domain.FretNote
+import com.muffledcry.guitartrainer.domain.FretPosition
+import com.muffledcry.guitartrainer.domain.FretboardMastery
+import com.muffledcry.guitartrainer.domain.MasteryConfig
+import com.muffledcry.guitartrainer.domain.MasteryRound
 import com.muffledcry.guitartrainer.domain.GuitarTuning
 import com.muffledcry.guitartrainer.domain.GuitaristStyleCatalog
 import com.muffledcry.guitartrainer.domain.GuitaristStyleProfile
@@ -36,6 +40,7 @@ import com.muffledcry.guitartrainer.domain.StaffMapper
 import com.muffledcry.guitartrainer.domain.StaffNote
 import com.muffledcry.guitartrainer.domain.WorkbenchMode
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +66,7 @@ enum class LessonsSubTab(val label: String) {
 enum class DrillSubTab(val label: String) {
     SIGHT_READING("Sight-Reading"),
     EAR_TRAINING("Ear Training"),
+    MASTERY("Fretboard Mastery"),
 }
 
 enum class NoteLabelMode(val displayName: String) {
@@ -80,7 +86,7 @@ data class DrillQuestion(
 )
 
 enum class DrillPromptType(val label: String) {
-    FIND_STAFF_NOTE("Identify the note on the staff & fretboard"),
+    FIND_STAFF_NOTE("Identify the note on the staff"),
     FIND_FRET_NOTE("Tap the matching note name for the highlighted fret"),
 }
 
@@ -128,6 +134,7 @@ data class GuitarTrainerUiState(
     val sheetLoopEnabled: Boolean = true,
     // Drill & Ear Training
     val drillSubTab: DrillSubTab = DrillSubTab.SIGHT_READING,
+    val masteryRound: MasteryRound? = null,
     val currentDrill: DrillQuestion? = null,
     val drillAnsweredOption: String? = null,
     val drillStreak: Int = 0,
@@ -206,6 +213,15 @@ data class GuitarTrainerUiState(
                     emptyList()
                 }
             }
+            destination == AppDestination.DRILL && drillSubTab == DrillSubTab.MASTERY -> {
+                val round = masteryRound
+                if (round?.feedback != null && round.question != null) {
+                    round.config.locations(round.question.midi).map { pos ->
+                        FretNote(pos.stringIndex, pos.fret, round.question.midi, round.question.midi % 12,
+                            NoteSpelling.spellPitchClass(round.question.midi, round.config.keySignature), isRoot = true)
+                    }
+                } else emptyList()
+            }
             destination == AppDestination.DRILL && drillSubTab == DrillSubTab.EAR_TRAINING -> {
                 val q = currentEarQuestion
                 if (q != null && earAnsweredOption != null) {
@@ -224,13 +240,13 @@ data class GuitarTrainerUiState(
             }
             destination == AppDestination.DRILL && currentDrill != null -> {
                 val d = currentDrill
-                listOf(
+                if (drillAnsweredOption == null) emptyList() else listOf(
                     FretNote(
                         stringIndex = d.targetStringIndex,
                         fret = d.targetFret,
                         midi = d.targetMidi,
                         pitchClass = d.targetMidi % 12,
-                        noteName = if (drillAnsweredOption != null) d.correctNoteName else "?",
+                        noteName = d.correctNoteName,
                         isRoot = true,
                         isChordTone = true,
                     )
@@ -281,6 +297,12 @@ data class GuitarTrainerUiState(
                     }
                 }
             }
+            destination == AppDestination.DRILL && drillSubTab == DrillSubTab.MASTERY -> {
+                val round = masteryRound
+                if (round?.feedback != null && round.question != null) {
+                    listOf(StaffMapper.mapMidiToStaff(round.question.midi, round.config.keySignature, isRoot = true))
+                } else emptyList()
+            }
             destination == AppDestination.DRILL && drillSubTab == DrillSubTab.EAR_TRAINING -> {
                 val q = currentEarQuestion
                 if (q != null && earAnsweredOption != null) {
@@ -292,7 +314,7 @@ data class GuitarTrainerUiState(
                 }
             }
             destination == AppDestination.DRILL && currentDrill != null -> {
-                listOf(
+                if (drillAnsweredOption == null) emptyList() else listOf(
                     StaffMapper.mapMidiToStaff(
                         soundingMidi = currentDrill.targetMidi,
                         keySignature = keySignature,
@@ -304,7 +326,11 @@ data class GuitarTrainerUiState(
         }
 
     val activeStaffKeySignature: KeySignature
-        get() = if (destination == AppDestination.SHEET) activeSheetPiece.keySignature else keySignature
+        get() = when {
+            destination == AppDestination.SHEET -> activeSheetPiece.keySignature
+            destination == AppDestination.DRILL && drillSubTab == DrillSubTab.MASTERY -> masteryRound?.config?.keySignature ?: keySignature
+            else -> keySignature
+        }
 
     val isStaffStackedChord: Boolean
         get() = destination == AppDestination.CHORDS ||
@@ -374,6 +400,13 @@ class GuitarTrainerViewModel(
                 },
             )
         }
+        if (destination == AppDestination.DRILL) {
+            when (_uiState.value.drillSubTab) {
+                DrillSubTab.SIGHT_READING -> generateNextDrill()
+                DrillSubTab.EAR_TRAINING -> generateNextEarQuestion(autoPlay = false)
+                DrillSubTab.MASTERY -> { if (_uiState.value.masteryRound == null) startMastery(defaultMasteryConfig()); Unit }
+            }
+        }
     }
 
     fun selectLessonsSubTab(tab: LessonsSubTab) {
@@ -415,7 +448,12 @@ class GuitarTrainerViewModel(
 
     fun selectDrillSubTab(tab: DrillSubTab) {
         stopPlayback()
-        _uiState.update { it.copy(drillSubTab = tab, selectedMidi = null) }
+        _uiState.update { it.copy(drillSubTab = tab, selectedMidi = null, selectedStringIndex = null, selectedFret = null) }
+        when (tab) {
+            DrillSubTab.SIGHT_READING -> generateNextDrill()
+            DrillSubTab.EAR_TRAINING -> generateNextEarQuestion(autoPlay = false)
+            DrillSubTab.MASTERY -> { if (_uiState.value.masteryRound == null) startMastery(defaultMasteryConfig()); Unit }
+        }
     }
 
     fun selectWorkbenchMode(mode: WorkbenchMode) {
@@ -424,6 +462,7 @@ class GuitarTrainerViewModel(
     }
 
     fun selectKey(keySignature: KeySignature) {
+        stopPlayback()
         _uiState.update {
             it.copy(
                 keySignature = keySignature,
@@ -433,10 +472,22 @@ class GuitarTrainerViewModel(
                 selectedMidi = null,
             )
         }
+        if (_uiState.value.destination == AppDestination.DRILL && _uiState.value.drillSubTab == DrillSubTab.SIGHT_READING) {
+            generateNextDrill()
+        }
     }
 
     fun selectTuning(tuning: GuitarTuning) {
-        _uiState.update { it.copy(tuning = tuning, selectedPositionIndex = 0, selectedVoicingIndex = 0) }
+        stopPlayback()
+        _uiState.update { it.copy(tuning = tuning, selectedPositionIndex = 0, selectedVoicingIndex = 0,
+            selectedMidi = null, selectedStringIndex = null, selectedFret = null) }
+        if (_uiState.value.destination == AppDestination.DRILL) {
+            when (_uiState.value.drillSubTab) {
+                DrillSubTab.SIGHT_READING -> generateNextDrill()
+                DrillSubTab.EAR_TRAINING -> generateNextEarQuestion(autoPlay = false)
+                DrillSubTab.MASTERY -> Unit // the active round keeps its settings
+            }
+        }
     }
 
     fun selectNoteLabelMode(mode: NoteLabelMode) {
@@ -560,11 +611,13 @@ class GuitarTrainerViewModel(
                 }
             }
             current.destination == AppDestination.DRILL -> {
-                _uiState.update { it.copy(keySignature = nextKey) }
-                if (current.drillSubTab == DrillSubTab.EAR_TRAINING) {
-                    generateNextEarQuestion(autoPlay = true)
+                if (current.drillSubTab == DrillSubTab.MASTERY) {
+                    if (current.masteryRound?.feedback != null) advanceMastery()
+                    else _uiState.update { it.copy(statusMessage = "Answer or reveal the current mastery question first.") }
                 } else {
-                    generateNextDrill()
+                    _uiState.update { it.copy(keySignature = nextKey) }
+                    if (current.drillSubTab == DrillSubTab.EAR_TRAINING) generateNextEarQuestion(autoPlay = true)
+                    else generateNextDrill()
                 }
             }
             else -> {
@@ -593,7 +646,16 @@ class GuitarTrainerViewModel(
 
     fun onFretTapped(stringIndex: Int, fret: Int) {
         val state = _uiState.value
-        val midi = state.tuning.midiAt(stringIndex, fret)
+        if (state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.MASTERY) {
+            answerMasteryPosition(FretPosition(stringIndex, fret))
+            return
+        }
+        if (state.destination == AppDestination.DRILL &&
+            ((state.drillSubTab == DrillSubTab.SIGHT_READING && state.drillAnsweredOption == null) ||
+                (state.drillSubTab == DrillSubTab.EAR_TRAINING && state.earAnsweredOption == null))) return
+        val effectiveTuning = if (state.destination == AppDestination.SHEET) state.activeSheetPiece.tuning else state.tuning
+        if (stringIndex !in effectiveTuning.openStringMidi.indices || fret !in 0..15) return
+        val midi = effectiveTuning.midiAt(stringIndex, fret)
         _uiState.update {
             it.copy(
                 selectedMidi = midi,
@@ -608,7 +670,12 @@ class GuitarTrainerViewModel(
 
     fun onStaffNoteTapped(midi: Int) {
         val state = _uiState.value
-        val positions = state.tuning.findPositionsForMidi(midi)
+        if (state.destination == AppDestination.DRILL &&
+            (state.drillSubTab == DrillSubTab.MASTERY ||
+                (state.drillSubTab == DrillSubTab.SIGHT_READING && state.drillAnsweredOption == null) ||
+                (state.drillSubTab == DrillSubTab.EAR_TRAINING && state.earAnsweredOption == null))) return
+        val effectiveTuning = if (state.destination == AppDestination.SHEET) state.activeSheetPiece.tuning else state.tuning
+        val positions = effectiveTuning.findPositionsForMidi(midi)
         val first = positions.minByOrNull { it.fret }
         _uiState.update {
             it.copy(
@@ -627,6 +694,8 @@ class GuitarTrainerViewModel(
         if (!state.audioEnabled) return
         when {
             state.destination == AppDestination.SHEET -> toggleSheetPlayback()
+            state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.MASTERY -> hearMasteryAnswer()
+            state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.SIGHT_READING -> hearDrillPitch()
             state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.EAR_TRAINING -> playEarPrompt()
             state.destination == AppDestination.CHORDS ||
                 (state.destination == AppDestination.EXPLORE && state.workbenchMode == WorkbenchMode.CHORDS) -> {
@@ -833,6 +902,9 @@ class GuitarTrainerViewModel(
     }
 
     fun selectQuizOption(questionIndex: Int, optionIndex: Int) {
+        val state = _uiState.value
+        if (state.quizSubmitted || questionIndex !in state.activeLesson.quizQuestions.indices ||
+            optionIndex !in state.activeLesson.quizQuestions[questionIndex].options.indices) return
         _uiState.update {
             it.copy(activeQuizSelections = it.activeQuizSelections + (questionIndex to optionIndex))
         }
@@ -841,6 +913,11 @@ class GuitarTrainerViewModel(
     fun submitLessonQuiz() {
         val lesson = _uiState.value.activeLesson
         val selections = _uiState.value.activeQuizSelections
+        if (_uiState.value.quizSubmitted) return
+        if (lesson.quizQuestions.indices.any { it !in selections }) {
+            _uiState.update { it.copy(statusMessage = "Answer every question before submitting.") }
+            return
+        }
         val total = lesson.quizQuestions.size.coerceAtLeast(1)
         val correct = lesson.quizQuestions.indices.count { i ->
             selections[i] == lesson.quizQuestions[i].correctIndex
@@ -904,7 +981,7 @@ class GuitarTrainerViewModel(
     fun answerEarQuestion(option: String) {
         val state = _uiState.value
         val q = state.currentEarQuestion ?: return
-        if (state.earAnsweredOption != null) return
+        if (state.earAnsweredOption != null || option !in q.options) return
 
         val isCorrect = option == q.correctAnswer
         val nextTotal = state.earTotalCount + 1
@@ -937,7 +1014,7 @@ class GuitarTrainerViewModel(
 
     fun generateNextDrill() {
         val state = _uiState.value
-        val stringIdx = random.nextInt(6)
+        val stringIdx = random.nextInt(state.tuning.openStringMidi.size)
         val fret = random.nextInt(13)
         val midi = state.tuning.midiAt(stringIdx, fret)
         val correctName = NoteSpelling.spellPitchClass(midi % 12, state.keySignature)
@@ -965,9 +1042,9 @@ class GuitarTrainerViewModel(
                     promptType = promptType,
                 ),
                 drillAnsweredOption = null,
-                selectedMidi = midi,
-                selectedStringIndex = stringIdx,
-                selectedFret = fret,
+                selectedMidi = null,
+                selectedStringIndex = null,
+                selectedFret = null,
             )
         }
     }
@@ -975,7 +1052,7 @@ class GuitarTrainerViewModel(
     fun answerDrill(option: String) {
         val state = _uiState.value
         val drill = state.currentDrill ?: return
-        if (state.drillAnsweredOption != null) return
+        if (state.drillAnsweredOption != null || option !in drill.options) return
 
         val isCorrect = option == drill.correctNoteName
         val nextTotal = state.drillTotalCount + 1
@@ -989,6 +1066,9 @@ class GuitarTrainerViewModel(
         _uiState.update {
             it.copy(
                 drillAnsweredOption = option,
+                selectedMidi = drill.targetMidi,
+                selectedStringIndex = drill.targetStringIndex,
+                selectedFret = drill.targetFret,
                 drillTotalCount = nextTotal,
                 drillCorrectCount = nextCorrect,
                 drillStreak = nextStreak,
@@ -1005,6 +1085,76 @@ class GuitarTrainerViewModel(
                     scorePercent = pct,
                 )
             }
+        }
+    }
+
+    fun hearDrillPitch() {
+        val state = _uiState.value
+        val question = state.currentDrill ?: return
+        if (state.audioEnabled) {
+            stopPlayback()
+            audioPlayer.pluckNote(question.targetMidi)
+        }
+    }
+
+    // --- Exact-pitch fretboard mastery ---
+
+    private fun defaultMasteryConfig(): MasteryConfig = MasteryConfig(
+        tuning = _uiState.value.tuning, keySignature = _uiState.value.keySignature,
+    )
+
+    fun startMastery(config: MasteryConfig = defaultMasteryConfig()): Boolean {
+        val round = try {
+            FretboardMastery.start(config, random)
+        } catch (error: IllegalArgumentException) {
+            _uiState.update { it.copy(statusMessage = error.message ?: "Invalid mastery scope.") }
+            return false
+        }
+        stopPlayback()
+        _uiState.update { it.copy(masteryRound = round, selectedMidi = null, selectedStringIndex = null, selectedFret = null) }
+        return true
+    }
+
+    fun answerMasteryPosition(position: FretPosition) = updateMastery { it.answerPosition(position) }
+
+    fun answerMasteryPitch(midi: Int) = updateMastery { it.answerPitch(midi) }
+
+    fun revealMastery() = updateMastery { it.reveal() }
+
+    private fun updateMastery(action: (MasteryRound) -> MasteryRound) {
+        val old = _uiState.value.masteryRound ?: return
+        val next = action(old)
+        if (next === old) return
+        _uiState.update { it.copy(masteryRound = next) }
+        if (!old.complete && next.complete) {
+            viewModelScope.launch {
+                try {
+                    repository.recordPracticeLog(
+                        mode = "Fretboard Mastery",
+                        summary = "${next.config.mode.label} · ${next.config.tuning.displayName} · frets ${next.config.firstFret}–${next.config.lastFret} · ${next.correct}/${next.answered}",
+                        scorePercent = next.accuracy,
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(statusMessage = "Round finished, but practice history could not be saved.") }
+                }
+            }
+        }
+    }
+
+    fun advanceMastery() {
+        stopPlayback()
+        updateMastery { it.advance(random) }
+    }
+
+    fun hearMasteryAnswer() {
+        val state = _uiState.value
+        val round = state.masteryRound ?: return
+        val question = round.question ?: return
+        if (state.audioEnabled && round.feedback != null) {
+            stopPlayback()
+            audioPlayer.pluckNote(question.midi)
         }
     }
 

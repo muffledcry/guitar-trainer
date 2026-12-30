@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,7 +65,9 @@ fun InteractiveFretboard(
     onFretTapped: (stringIndex: Int, fret: Int) -> Unit,
     modifier: Modifier = Modifier,
     fretCount: Int = 15,
+    interactive: Boolean = true,
 ) {
+    val latestTap by rememberUpdatedState(onFretTapped)
     val scrollState = rememberScrollState()
     var zoomScale by rememberSaveable { mutableFloatStateOf(1f) }
     val coroutineScope = rememberCoroutineScope()
@@ -202,8 +205,8 @@ fun InteractiveFretboard(
                             .semantics {
                                 contentDescription = "Interactive guitar fretboard showing ${notes.size} highlighted notes"
                             }
-                            .pointerInput(fretCount, zoomScale, tuning) {
-                                detectTapGestures { offset ->
+                            .pointerInput(fretCount, zoomScale, tuning, interactive) {
+                                if (interactive) detectTapGestures { offset ->
                                     val nutPx = with(density) { (nutAreaWidthDp * zoomScale).dp.toPx() }
                                     val fretW = (size.width - nutPx) / fretCount
                                     val topPad = size.height * 0.14f
@@ -219,7 +222,7 @@ fun InteractiveFretboard(
                                     } else {
                                         (((offset.x - nutPx) / fretW).toInt() + 1).coerceIn(1, fretCount)
                                     }
-                                    onFretTapped(stringIndex, fret)
+                                    latestTap(stringIndex, fret)
                                 }
                             }
                     ) {

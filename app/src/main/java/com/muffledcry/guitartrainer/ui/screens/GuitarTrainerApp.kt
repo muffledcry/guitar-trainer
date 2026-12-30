@@ -3,6 +3,7 @@ package com.muffledcry.guitartrainer.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,6 +97,8 @@ import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import com.muffledcry.guitartrainer.domain.ChordQuality
 import com.muffledcry.guitartrainer.domain.GuitarTuning
+import com.muffledcry.guitartrainer.domain.FretNote
+import com.muffledcry.guitartrainer.domain.StaffMapper
 import com.muffledcry.guitartrainer.domain.KeySignature
 import com.muffledcry.guitartrainer.domain.Lesson
 import com.muffledcry.guitartrainer.domain.LessonCatalog
@@ -114,6 +117,7 @@ import com.muffledcry.guitartrainer.ui.components.MusicalStaffView
 import com.muffledcry.guitartrainer.ui.components.VerticalSplitDivider
 import com.muffledcry.guitartrainer.viewmodel.AppDestination
 import com.muffledcry.guitartrainer.viewmodel.DrillSubTab
+import com.muffledcry.guitartrainer.viewmodel.DrillPromptType
 import com.muffledcry.guitartrainer.viewmodel.GuitarTrainerUiState
 import com.muffledcry.guitartrainer.viewmodel.GuitarTrainerViewModel
 import com.muffledcry.guitartrainer.viewmodel.LessonsSubTab
@@ -289,10 +293,14 @@ fun GuitarTrainerApp(
                                     "Lesson ${state.activeLesson.number}: ${state.activeLesson.title}"
                                 }
                                 AppDestination.SHEET -> "${state.activeSheetPiece.title} (${state.sheetBpm} BPM)"
-                                AppDestination.DRILL -> if (state.drillSubTab == DrillSubTab.EAR_TRAINING) "Ear Training" else "Sight-Reading Drill"
+                                AppDestination.DRILL -> state.drillSubTab.label
                             }
                             val lines = listOf(
-                                "Tuning: ${state.tuning.displayName}",
+                                "Tuning: ${when {
+                                    state.destination == AppDestination.SHEET -> state.activeSheetPiece.tuning.displayName
+                                    state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.MASTERY -> state.masteryRound?.config?.tuning?.displayName ?: state.tuning.displayName
+                                    else -> state.tuning.displayName
+                                }}",
                                 "Notes: ${state.activeStaffNotes.joinToString(" - ") { it.fullNoteName }}",
                                 "Positions on Fretboard: ${state.activeFretboardNotes.size} notes highlighted",
                             )
@@ -382,7 +390,7 @@ private fun TopActionBar(
                 AppDestination.CHORDS -> "Chord Positions"
                 AppDestination.LESSONS -> if (state.lessonsSubTab == LessonsSubTab.STYLE_OF) "Style Of Guitarists" else "Curriculum"
                 AppDestination.SHEET -> "Sheet Music Practice"
-                AppDestination.DRILL -> if (state.drillSubTab == DrillSubTab.EAR_TRAINING) "Ear Training" else "Sight-Reading Drill"
+                AppDestination.DRILL -> state.drillSubTab.label
             },
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
@@ -1461,7 +1469,10 @@ private fun DrillAndEarWorkspace(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             DrillSubTab.entries.forEach { tab ->
                 FilterChip(
                     selected = state.drillSubTab == tab,
@@ -1480,6 +1491,8 @@ private fun DrillAndEarWorkspace(
             if (state.earAnsweredOption != null) {
                 StagePane(state = state, viewModel = viewModel, isTabletop = false)
             }
+        } else if (state.drillSubTab == DrillSubTab.MASTERY) {
+            FretboardMasteryPanel(state, viewModel)
         } else {
             val drill = state.currentDrill
             val accuracy = if (state.drillTotalCount > 0) (state.drillCorrectCount * 100) / state.drillTotalCount else 0
@@ -1508,38 +1521,42 @@ private fun DrillAndEarWorkspace(
                     ) {
                         Text(drill.promptType.label, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "String ${6 - drill.targetStringIndex} · Fret ${drill.targetFret} (Key of ${state.keySignature.displayName})",
+                            text = if (drill.promptType == DrillPromptType.FIND_FRET_NOTE || state.drillAnsweredOption != null) {
+                                "String ${6 - drill.targetStringIndex} · Fret ${drill.targetFret} (Key of ${state.keySignature.displayName})"
+                            } else "Guitar treble notation sounds an octave lower. Identify the note name.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            drill.options.forEach { option ->
-                                val isAnswered = state.drillAnsweredOption != null
-                                val isChosen = state.drillAnsweredOption == option
-                                val isCorrect = option == drill.correctNoteName
-                                FilledTonalButton(
-                                    onClick = { viewModel.answerDrill(option) },
-                                    enabled = !isAnswered,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                        .pointerHoverIcon(PointerIcon.Hand),
-                                ) {
-                                    Text(
-                                        text = when {
-                                            isAnswered && isCorrect -> "$option ✓"
-                                            isAnswered && isChosen -> "$option ✗"
-                                            else -> option
-                                        },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
+                        drill.options.chunked(2).forEach { rowOptions ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                rowOptions.forEach { option ->
+                                    val isAnswered = state.drillAnsweredOption != null
+                                    val isChosen = state.drillAnsweredOption == option
+                                    val isCorrect = option == drill.correctNoteName
+                                    FilledTonalButton(
+                                        onClick = { viewModel.answerDrill(option) },
+                                        enabled = !isAnswered,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                            .pointerHoverIcon(PointerIcon.Hand),
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                isAnswered && isCorrect -> "$option ✓"
+                                                isAnswered && isChosen -> "$option ✗"
+                                                else -> option
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1554,7 +1571,7 @@ private fun DrillAndEarWorkspace(
                                 Text("Next Note", maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
-                                onClick = { viewModel.onFretTapped(drill.targetStringIndex, drill.targetFret) },
+                                onClick = viewModel::hearDrillPitch,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minHeight = 48.dp),
@@ -1568,7 +1585,28 @@ private fun DrillAndEarWorkspace(
                 }
             }
 
-            StagePane(state = state, viewModel = viewModel, isTabletop = false)
+            // Before answering, show *only* the prompt, never the
+            // selected-pitch strip, note captions or unison positions.
+            if (drill != null) {
+                if (state.drillAnsweredOption != null) {
+                    StagePane(state = state, viewModel = viewModel, isTabletop = false)
+                } else if (drill.promptType == DrillPromptType.FIND_STAFF_NOTE) {
+                    MusicalStaffView(
+                        keySignature = state.keySignature,
+                        staffNotes = listOf(StaffMapper.mapMidiToStaff(drill.targetMidi, state.keySignature)),
+                        isStackedChord = false, selectedMidi = null, onNoteTapped = {},
+                        showNoteLabels = false, interactive = false,
+                    )
+                } else {
+                    InteractiveFretboard(
+                        tuning = state.tuning,
+                        notes = listOf(FretNote(drill.targetStringIndex, drill.targetFret, drill.targetMidi,
+                            drill.targetMidi % 12, "?", isRoot = true)),
+                        activeFretWindow = null, selectedMidi = null, noteLabelMode = NoteLabelMode.NOTE_NAME,
+                        onFretTapped = { _, _ -> }, interactive = false,
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(if (isCompact) 12.dp else 4.dp))
     }

@@ -77,27 +77,17 @@ object EarTrainingEngine {
                 val target = scalePool[random.nextInt(scalePool.size)]
                 val baseMidi = 48 + keySignature.rootPitchClass
                 val scaleMidis = (target.intervals + 12).map { baseMidi + it }
-                // Build a musical ascending-and-resolving melodic phrase
-                val phrase = if (scaleMidis.size >= 6) {
-                    listOf(
-                        scaleMidis[0],
-                        scaleMidis[1],
-                        scaleMidis[2],
-                        scaleMidis[3],
-                        scaleMidis[4],
-                        scaleMidis[5],
-                        scaleMidis.last(),
-                    )
-                } else {
-                    scaleMidis
-                }
+                // A complete ascending scale is a basic ear exercise. The
+                // previous truncated form omitted degree 7, so Major and
+                // Mixolydian could present identical audible questions.
+                val phrase = scaleMidis
                 val options = (listOf(target) + (scalePool - target).shuffled(random).take(3))
                     .shuffled(random)
                     .map { it.displayName }
 
                 EarTrainingQuestion(
                     mode = EarTrainingMode.MELODY,
-                    prompt = "Listen to the melodic phrase in ${keySignature.displayName} and identify the scale or mode",
+                    prompt = "Listen to the complete scale exercise in ${keySignature.displayName} and identify the scale or mode",
                     keySignature = keySignature,
                     midiSequence = phrase,
                     isChord = false,

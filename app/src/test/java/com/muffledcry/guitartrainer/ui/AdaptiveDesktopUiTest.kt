@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -174,4 +175,22 @@ class AdaptiveDesktopUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Keyboard Shortcuts").assertDoesNotExist()
     }
+    @Test
+    @Config(qualifiers = "w860dp-h800dp")
+    fun masteryCanRevealWithoutLeakingSelectedPitchAndAdvance() {
+        val vm = createViewModel()
+        composeRule.setContent { GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) } }
+        composeRule.onNodeWithText("Drill").performClick()
+        composeRule.onNodeWithText("Fretboard Mastery").performClick()
+        composeRule.onNodeWithText("Practice setup").assertIsDisplayed()
+        composeRule.onNodeWithText("Selected Pitch:", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Reveal / skip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(vm.uiState.value.masteryRound!!.feedback != null)
+        composeRule.onNodeWithText("Matching positions:", substring = true).assertExists()
+        composeRule.onNodeWithText("Next question").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(vm.uiState.value.masteryRound!!.feedback == null)
+    }
+
 }
