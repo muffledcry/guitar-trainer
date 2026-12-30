@@ -3,6 +3,7 @@ package com.muffledcry.guitartrainer.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,9 +97,16 @@ import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import com.muffledcry.guitartrainer.domain.ChordQuality
 import com.muffledcry.guitartrainer.domain.GuitarTuning
+import com.muffledcry.guitartrainer.domain.FretNote
+import com.muffledcry.guitartrainer.domain.StaffMapper
 import com.muffledcry.guitartrainer.domain.KeySignature
 import com.muffledcry.guitartrainer.domain.Lesson
 import com.muffledcry.guitartrainer.domain.LessonCatalog
+import com.muffledcry.guitartrainer.domain.LessonExercises
+import com.muffledcry.guitartrainer.domain.asPracticeScore
+import com.muffledcry.guitartrainer.domain.LessonFocus
+import com.muffledcry.guitartrainer.domain.RightHandStyle
+import com.muffledcry.guitartrainer.domain.EarTrainingMode
 import com.muffledcry.guitartrainer.domain.LessonTier
 import com.muffledcry.guitartrainer.domain.NoteSpelling
 import com.muffledcry.guitartrainer.domain.PositionSystem
@@ -111,9 +119,11 @@ import com.muffledcry.guitartrainer.ui.components.GuitarIcons
 import com.muffledcry.guitartrainer.ui.components.InteractiveFretboard
 import com.muffledcry.guitartrainer.ui.components.KeyboardShortcutsDialog
 import com.muffledcry.guitartrainer.ui.components.MusicalStaffView
+import com.muffledcry.guitartrainer.ui.components.SheetStaffView
 import com.muffledcry.guitartrainer.ui.components.VerticalSplitDivider
 import com.muffledcry.guitartrainer.viewmodel.AppDestination
 import com.muffledcry.guitartrainer.viewmodel.DrillSubTab
+import com.muffledcry.guitartrainer.viewmodel.DrillPromptType
 import com.muffledcry.guitartrainer.viewmodel.GuitarTrainerUiState
 import com.muffledcry.guitartrainer.viewmodel.GuitarTrainerViewModel
 import com.muffledcry.guitartrainer.viewmodel.LessonsSubTab
@@ -168,7 +178,7 @@ fun GuitarTrainerApp(
                         if (showShortcutsDialog) {
                             showShortcutsDialog = false
                             true
-                        } else if (state.isPlayingProgression || state.isPlayingSheet) {
+                        } else if (state.isPlayingProgression || state.isPlayingSheet || state.isPlayingLessonExercise) {
                             viewModel.stopPlayback()
                             true
                         } else {
@@ -289,10 +299,15 @@ fun GuitarTrainerApp(
                                     "Lesson ${state.activeLesson.number}: ${state.activeLesson.title}"
                                 }
                                 AppDestination.SHEET -> "${state.activeSheetPiece.title} (${state.sheetBpm} BPM)"
-                                AppDestination.DRILL -> if (state.drillSubTab == DrillSubTab.EAR_TRAINING) "Ear Training" else "Sight-Reading Drill"
+                                AppDestination.DRILL -> state.drillSubTab.label
+                                AppDestination.TUNER -> "Guitar tuning reference"
                             }
                             val lines = listOf(
-                                "Tuning: ${state.tuning.displayName}",
+                                "Tuning: ${when {
+                                    state.destination == AppDestination.SHEET -> state.activeSheetPiece.tuning.displayName
+                                    state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.MASTERY -> state.masteryRound?.config?.tuning?.displayName ?: state.tuning.displayName
+                                    else -> state.tuning.displayName
+                                }}",
                                 "Notes: ${state.activeStaffNotes.joinToString(" - ") { it.fullNoteName }}",
                                 "Positions on Fretboard: ${state.activeFretboardNotes.size} notes highlighted",
                             )
@@ -339,6 +354,23 @@ fun GuitarTrainerApp(
                                 viewModel = viewModel,
                                 isCompact = isCompact,
                             )
+                            AppDestination.TUNER -> Column(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("Tuning preset", style = MaterialTheme.typography.titleMedium)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(GuitarTuning.entries) { tuning ->
+                                        FilterChip(
+                                            selected = state.tuning == tuning,
+                                            onClick = { viewModel.selectTuning(tuning) },
+                                            label = { Text(tuning.displayName) },
+                                            modifier = Modifier.minimumInteractiveComponentSize(),
+                                        )
+                                    }
+                                }
+                                GuitarTunerWorkspace(state.tuning, modifier = Modifier.weight(1f).fillMaxWidth())
+                            }
                         }
                     }
                 }
@@ -353,6 +385,7 @@ private fun destinationIcon(dest: AppDestination): ImageVector = when (dest) {
     AppDestination.LESSONS -> GuitarIcons.Lessons
     AppDestination.SHEET -> GuitarIcons.SheetMusic
     AppDestination.DRILL -> GuitarIcons.EarDrill
+    AppDestination.TUNER -> GuitarIcons.Tuner
 }
 
 @Composable
@@ -382,7 +415,8 @@ private fun TopActionBar(
                 AppDestination.CHORDS -> "Chord Positions"
                 AppDestination.LESSONS -> if (state.lessonsSubTab == LessonsSubTab.STYLE_OF) "Style Of Guitarists" else "Curriculum"
                 AppDestination.SHEET -> "Sheet Music Practice"
-                AppDestination.DRILL -> if (state.drillSubTab == DrillSubTab.EAR_TRAINING) "Ear Training" else "Sight-Reading Drill"
+                AppDestination.DRILL -> state.drillSubTab.label
+                AppDestination.TUNER -> "Guitar Tuner"
             },
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
@@ -391,7 +425,7 @@ private fun TopActionBar(
             modifier = Modifier.weight(1f),
         )
 
-        Button(
+        if (state.destination != AppDestination.TUNER && state.destination != AppDestination.LESSONS) Button(
             onClick = onRandomize,
             shape = CircleShape,
             modifier = Modifier
@@ -404,7 +438,7 @@ private fun TopActionBar(
             Text("Random", maxLines = 1, softWrap = false)
         }
 
-        DesktopTooltipIconButton(
+        if (state.destination != AppDestination.TUNER) DesktopTooltipIconButton(
             icon = if (state.audioEnabled) GuitarIcons.VolumeOn else GuitarIcons.VolumeOff,
             tooltip = if (state.audioEnabled) "Mute Audio" else "Enable Audio",
             onClick = onToggleAudio,
@@ -520,6 +554,7 @@ private fun LessonsAndStylesContainer(
                     state = state,
                     viewModel = viewModel,
                     isCompact = isCompact,
+                    onTextFocusChanged = onTextFocusChanged,
                 )
             }
         }
@@ -1190,6 +1225,7 @@ private fun LessonsWorkspace(
     onTextFocusChanged: (Boolean) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    var compactDetail by rememberSaveable { mutableStateOf(false) }
     val totalLessons = LessonCatalog.allLessons.size
     val completed = state.completedLessonsCount
 
@@ -1211,6 +1247,17 @@ private fun LessonsWorkspace(
                 progress = { completed.toFloat() / totalLessons.coerceAtLeast(1) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            state.nextRecommendedLesson?.let { next ->
+                FilledTonalButton(
+                    onClick = {
+                        viewModel.selectLesson(next.id)
+                        if (isCompact) compactDetail = true
+                    },
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Continue: ${next.number}. ${next.title}", maxLines = 2)
+                }
+            }
 
             OutlinedTextField(
                 value = state.lessonSearchQuery,
@@ -1258,7 +1305,10 @@ private fun LessonsWorkspace(
                     val progress = state.lessonProgress[lesson.id]
                     val isSelected = lesson.id == state.selectedLessonId
                     Card(
-                        onClick = { viewModel.selectLesson(lesson.id) },
+                        onClick = {
+                            viewModel.selectLesson(lesson.id)
+                            if (isCompact) compactDetail = true
+                        },
                         colors = CardDefaults.cardColors(
                             containerColor = if (isSelected) {
                                 MaterialTheme.colorScheme.secondaryContainer
@@ -1300,7 +1350,7 @@ private fun LessonsWorkspace(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = lesson.tier.displayName,
+                                    text = "${lesson.tier.displayName} · ${lesson.focus.displayName}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1320,15 +1370,22 @@ private fun LessonsWorkspace(
     }
 
     if (isCompact) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            lessonListContent(Modifier.weight(0.55f).fillMaxWidth())
-            Surface(
-                modifier = Modifier.weight(0.45f).fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            ) {
-                LessonDetailPane(lesson = state.activeLesson, state = state, viewModel = viewModel)
+        if (compactDetail) {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = { viewModel.stopPlayback(); compactDetail = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) { Text("Back to lessons") }
+                Surface(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ) {
+                    LessonDetailPane(lesson = state.activeLesson, state = state, viewModel = viewModel)
+                }
             }
+        } else {
+            lessonListContent(Modifier.fillMaxSize())
         }
     } else {
         Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1356,16 +1413,39 @@ private fun LessonDetailPane(
     state: GuitarTrainerUiState,
     viewModel: GuitarTrainerViewModel,
 ) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(lesson.id) { scroll.scrollTo(0) }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(lesson.tier.displayName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text("${lesson.tier.displayName} · ${lesson.focus.displayName}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("Lesson ${lesson.number}: ${lesson.title}", style = MaterialTheme.typography.headlineSmall)
         Text(lesson.summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Lesson tuning: ${lesson.preset.tuning.displayName}", style = MaterialTheme.typography.labelLarge)
+        if (state.tuning != lesson.preset.tuning) {
+            Text("This lesson uses a different tuning. Retune the guitar with Tuner before playing.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(onClick = {
+                viewModel.selectTuning(lesson.preset.tuning)
+                viewModel.selectDestination(AppDestination.TUNER)
+            }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Tune for this lesson") }
+        }
+        Button(
+            onClick = { viewModel.loadLessonIntoWorkbench(lesson) },
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .minimumInteractiveComponentSize()
+                .defaultMinSize(minHeight = 48.dp)
+                .pointerHoverIcon(PointerIcon.Hand),
+        ) {
+            Icon(GuitarIcons.Explore, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Load on Fretboard & Staff", maxLines = 1, softWrap = false)
+        }
 
         Surface(
             shape = MaterialTheme.shapes.medium,
@@ -1381,17 +1461,17 @@ private fun LessonDetailPane(
             }
         }
 
-        Button(
-            onClick = { viewModel.loadLessonIntoWorkbench(lesson) },
-            modifier = Modifier
-                .widthIn(max = 480.dp)
-                .minimumInteractiveComponentSize()
-                .defaultMinSize(minHeight = 48.dp)
-                .pointerHoverIcon(PointerIcon.Hand),
-        ) {
-            Icon(GuitarIcons.Explore, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Load on Fretboard & Staff", maxLines = 1, softWrap = false)
+        LessonExercisePanel(lesson, state, viewModel)
+        when (lesson.focus) {
+            LessonFocus.SIGHT_READING -> FilledTonalButton(
+                onClick = { viewModel.startLessonDrill(lesson) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text("Practice this sight-reading level") }
+            LessonFocus.EAR_TRAINING -> FilledTonalButton(
+                onClick = { viewModel.startLessonDrill(lesson, lesson.earMode ?: EarTrainingMode.DIRECTION) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text("Practice this ear-training level") }
+            else -> Unit
         }
 
         Text("Knowledge Check", style = MaterialTheme.typography.titleLarge)
@@ -1407,6 +1487,7 @@ private fun LessonDetailPane(
                         val isCorrect = optIdx == q.correctIndex
                         OutlinedButton(
                             onClick = { viewModel.selectQuizOption(qIdx, optIdx) },
+                            enabled = !state.quizSubmitted,
                             border = BorderStroke(
                                 width = if (chosen) 2.dp else 1.dp,
                                 color = when {
@@ -1437,13 +1518,124 @@ private fun LessonDetailPane(
 
         FilledTonalButton(
             onClick = viewModel::submitLessonQuiz,
-            enabled = state.activeQuizSelections.size == lesson.quizQuestions.size,
+            enabled = !state.quizSubmitted && state.activeQuizSelections.size == lesson.quizQuestions.size,
             modifier = Modifier
                 .widthIn(max = 480.dp)
                 .minimumInteractiveComponentSize()
                 .defaultMinSize(minHeight = 48.dp),
         ) {
-            Text("Check Answers & Mark Complete", maxLines = 1, softWrap = false)
+            Text("Check Answers (80% to complete)", maxLines = 1, softWrap = false)
+        }
+        if (state.quizSubmitted) {
+            val correct = lesson.quizQuestions.indices.count { state.activeQuizSelections[it] == lesson.quizQuestions[it].correctIndex }
+            val score = correct * 100 / lesson.quizQuestions.size.coerceAtLeast(1)
+            Text(if (score >= 80) "$score% · Lesson complete" else "$score% · Review the explanations and retry.",
+                color = if (score >= 80) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = viewModel::resetLessonQuiz, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Retry knowledge check")
+            }
+        }
+        val nextLesson = LessonCatalog.allLessons.dropWhile { it.id != lesson.id }.drop(1).firstOrNull()
+        if (nextLesson != null) FilledTonalButton(
+            onClick = { viewModel.selectLesson(nextLesson.id) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) { Text("Next lesson: ${nextLesson.number}") }
+    }
+}
+
+@Composable
+private fun LessonExercisePanel(lesson: Lesson, state: GuitarTrainerUiState, viewModel: GuitarTrainerViewModel) {
+    val exercise = remember(lesson.id, state.rightHandStyle) { LessonExercises.forLesson(lesson, state.rightHandStyle) }
+    if (exercise.steps.isEmpty()) return
+    val index = state.lessonExerciseStepIndex.coerceIn(0, exercise.steps.lastIndex)
+    val step = exercise.steps[index]
+    val score = remember(exercise, lesson.id) { exercise.asPracticeScore(lesson) }
+    val practiceBpm = state.lessonPracticeBpm ?: exercise.bpm
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Guided exercise · ${exercise.title}", style = MaterialTheme.typography.titleLarge)
+            Text("Right-hand technique", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RightHandStyle.entries.forEach { style ->
+                    FilterChip(
+                        selected = state.rightHandStyle == style,
+                        onClick = { viewModel.selectRightHandStyle(style) },
+                        label = { Text(style.displayName) },
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    )
+                }
+            }
+            Text(if (state.rightHandStyle == RightHandStyle.PICK)
+                "↓ Downstroke   ↑ Upstroke" else "P Thumb · I Index · M Middle · A Ring",
+                style = MaterialTheme.typography.labelLarge)
+            Text(exercise.instructions, style = MaterialTheme.typography.bodyMedium)
+            Text("${exercise.tuning.displayName} · ${exercise.meter} · Target ${exercise.bpm} BPM",
+                style = MaterialTheme.typography.labelMedium)
+            Text("Practice speed: $practiceBpm BPM", style = MaterialTheme.typography.labelLarge)
+            Slider(value = practiceBpm.toFloat(), onValueChange = { viewModel.updateLessonPracticeBpm(it.toInt()) },
+                valueRange = 30f..160f)
+            SheetStaffView(piece = score, activeIndex = index, onNoteTapped = { midi -> viewModel.previewLessonPitch(midi) })
+            Text("Step ${index + 1} of ${exercise.steps.size} · ${step.durationBeats} beat(s)",
+                style = MaterialTheme.typography.titleMedium)
+            if (step.tones.isEmpty()) {
+                Text("Rest — leave the full duration silent.", style = MaterialTheme.typography.bodyLarge)
+            } else {
+                // Per-tone finger/stroke markings also remain readable when
+                // chord pitches overlap on a small device.
+                step.tones.forEach { tone ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(tone.rightHand, style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(54.dp))
+                        Text("${tone.label} · String ${6 - tone.stringIndex} · Fret ${tone.fret}",
+                            style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                val markers = step.tones.map { tone ->
+                    FretNote(tone.stringIndex, tone.fret, tone.midi, tone.midi % 12,
+                        "${tone.label} ${tone.rightHand}", isRoot = true)
+                }
+                InteractiveFretboard(
+                    tuning = exercise.tuning,
+                    notes = markers,
+                    activeFretWindow = step.tones.minOf { it.fret }..step.tones.maxOf { it.fret },
+                    selectedMidi = null,
+                    noteLabelMode = NoteLabelMode.NOTE_NAME,
+                    onFretTapped = { _, _ -> },
+                    interactive = false,
+                )
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(exercise.steps) { stepIndex, entry ->
+                    val label = if (entry.tones.isEmpty()) "Rest" else entry.tones.joinToString("+") { it.rightHand }
+                    FilterChip(
+                        selected = index == stepIndex,
+                        onClick = { viewModel.selectLessonExerciseStep(stepIndex) },
+                        label = { Text("${stepIndex + 1} · $label") },
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { viewModel.selectLessonExerciseStep(index - 1) },
+                    enabled = index > 0, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                ) { Text("Previous") }
+                OutlinedButton(
+                    onClick = { viewModel.selectLessonExerciseStep(index + 1) },
+                    enabled = index < exercise.steps.lastIndex, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                ) { Text("Next") }
+            }
+            Button(
+                onClick = viewModel::toggleLessonExercisePlayback,
+                enabled = state.audioEnabled, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            ) { Text(if (state.isPlayingLessonExercise) "Stop exercise" else "Listen & play along") }
+            Text("Practice on your guitar; the example guides timing and fingering. The app does not grade your physical technique.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1461,7 +1653,10 @@ private fun DrillAndEarWorkspace(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             DrillSubTab.entries.forEach { tab ->
                 FilterChip(
                     selected = state.drillSubTab == tab,
@@ -1480,6 +1675,8 @@ private fun DrillAndEarWorkspace(
             if (state.earAnsweredOption != null) {
                 StagePane(state = state, viewModel = viewModel, isTabletop = false)
             }
+        } else if (state.drillSubTab == DrillSubTab.MASTERY) {
+            FretboardMasteryPanel(state, viewModel)
         } else {
             val drill = state.currentDrill
             val accuracy = if (state.drillTotalCount > 0) (state.drillCorrectCount * 100) / state.drillTotalCount else 0
@@ -1508,38 +1705,42 @@ private fun DrillAndEarWorkspace(
                     ) {
                         Text(drill.promptType.label, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "String ${6 - drill.targetStringIndex} · Fret ${drill.targetFret} (Key of ${state.keySignature.displayName})",
+                            text = if (drill.promptType == DrillPromptType.FIND_FRET_NOTE || state.drillAnsweredOption != null) {
+                                "String ${6 - drill.targetStringIndex} · Fret ${drill.targetFret} (Key of ${state.keySignature.displayName})"
+                            } else "Guitar treble notation sounds an octave lower. Identify the note name.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            drill.options.forEach { option ->
-                                val isAnswered = state.drillAnsweredOption != null
-                                val isChosen = state.drillAnsweredOption == option
-                                val isCorrect = option == drill.correctNoteName
-                                FilledTonalButton(
-                                    onClick = { viewModel.answerDrill(option) },
-                                    enabled = !isAnswered,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                        .pointerHoverIcon(PointerIcon.Hand),
-                                ) {
-                                    Text(
-                                        text = when {
-                                            isAnswered && isCorrect -> "$option ✓"
-                                            isAnswered && isChosen -> "$option ✗"
-                                            else -> option
-                                        },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
+                        drill.options.chunked(2).forEach { rowOptions ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                rowOptions.forEach { option ->
+                                    val isAnswered = state.drillAnsweredOption != null
+                                    val isChosen = state.drillAnsweredOption == option
+                                    val isCorrect = option == drill.correctNoteName
+                                    FilledTonalButton(
+                                        onClick = { viewModel.answerDrill(option) },
+                                        enabled = !isAnswered,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                            .pointerHoverIcon(PointerIcon.Hand),
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                isAnswered && isCorrect -> "$option ✓"
+                                                isAnswered && isChosen -> "$option ✗"
+                                                else -> option
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1554,7 +1755,7 @@ private fun DrillAndEarWorkspace(
                                 Text("Next Note", maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
-                                onClick = { viewModel.onFretTapped(drill.targetStringIndex, drill.targetFret) },
+                                onClick = viewModel::hearDrillPitch,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minHeight = 48.dp),
@@ -1568,7 +1769,28 @@ private fun DrillAndEarWorkspace(
                 }
             }
 
-            StagePane(state = state, viewModel = viewModel, isTabletop = false)
+            // Before answering, show *only* the prompt, never the
+            // selected-pitch strip, note captions or unison positions.
+            if (drill != null) {
+                if (state.drillAnsweredOption != null) {
+                    StagePane(state = state, viewModel = viewModel, isTabletop = false)
+                } else if (drill.promptType == DrillPromptType.FIND_STAFF_NOTE) {
+                    MusicalStaffView(
+                        keySignature = state.keySignature,
+                        staffNotes = listOf(StaffMapper.mapMidiToStaff(drill.targetMidi, state.keySignature)),
+                        isStackedChord = false, selectedMidi = null, onNoteTapped = {},
+                        showNoteLabels = false, interactive = false,
+                    )
+                } else {
+                    InteractiveFretboard(
+                        tuning = state.tuning,
+                        notes = listOf(FretNote(drill.targetStringIndex, drill.targetFret, drill.targetMidi,
+                            drill.targetMidi % 12, "?", isRoot = true)),
+                        activeFretWindow = null, selectedMidi = null, noteLabelMode = NoteLabelMode.NOTE_NAME,
+                        onFretTapped = { _, _ -> }, interactive = false,
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(if (isCompact) 12.dp else 4.dp))
     }

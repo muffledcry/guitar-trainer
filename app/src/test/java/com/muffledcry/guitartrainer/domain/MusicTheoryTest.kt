@@ -148,7 +148,7 @@ class MusicTheoryTest {
     @Test
     fun lessonCatalog_coversBeginnerThroughMastery() {
         val lessons = LessonCatalog.allLessons
-        assertEquals(24, lessons.size)
+        assertEquals(58, lessons.size)
         assertEquals(LessonTier.entries.toSet(), lessons.map { it.tier }.toSet())
         lessons.forEach { lesson ->
             assertFalse(lesson.title.isBlank())

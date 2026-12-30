@@ -21,6 +21,10 @@ data class LessonPreset(
     val positionIndex: Int = 0,
     val chordQuality: ChordQuality = ChordQuality.MAJOR,
     val progressionId: String = "pop_axis",
+    /** Teaching examples use this explicit tuning, never a previous workspace tuning. */
+    val tuning: GuitarTuning = GuitarTuning.STANDARD,
+    /** Optional inclusive fret window for open-position teaching. */
+    val fretRange: IntRange? = null,
 )
 
 data class LessonQuizQuestion(
@@ -30,6 +34,11 @@ data class LessonQuizQuestion(
     val explanation: String,
     val highlightMidi: Int? = null,
 )
+
+enum class LessonFocus(val displayName: String) {
+    TECHNIQUE("Technique"), THEORY("Theory"), RHYTHM("Rhythm"),
+    SIGHT_READING("Sight Reading"), EAR_TRAINING("Ear Training"), INTEGRATION("Integrated Practice"),
+}
 
 data class Lesson(
     val id: String,
@@ -41,10 +50,12 @@ data class Lesson(
     val practiceGoal: String,
     val preset: LessonPreset,
     val quizQuestions: List<LessonQuizQuestion>,
+    val focus: LessonFocus = LessonFocus.THEORY,
+    val earMode: EarTrainingMode? = null,
 )
 
 object LessonCatalog {
-    val allLessons: List<Lesson> = listOf(
+    private val originalLessons: List<Lesson> = listOf(
         Lesson(
             id = "lesson_01_open_strings",
             number = 1,
@@ -53,7 +64,7 @@ object LessonCatalog {
             summary = "Master the six open string names (E-A-D-G-B-e) and see where each lives on the musical staff.",
             theoryContent = "Standard guitar tuning from thickest (6th) to thinnest (1st) string is E2, A2, D3, G3, B3, E4. Guitar notation uses a treble clef sounding one octave lower than written (8vb), so open 6th string E2 sits three ledger lines below the staff while open 1st string E4 sits in the top space.",
             practiceGoal = "Pluck each open string on the fretboard and watch its exact pitch appear on the treble staff.",
-            preset = LessonPreset(WorkbenchMode.SCALES, KeySignature.C_MAJOR, ScaleType.MAJOR, 0),
+            preset = LessonPreset(WorkbenchMode.SCALES, KeySignature.C_MAJOR, ScaleType.MAJOR, 0, fretRange = 0..0),
             quizQuestions = listOf(
                 LessonQuizQuestion(
                     prompt = "Which open string sounds the pitch G3 (middle of the fretboard)?",
@@ -78,8 +89,8 @@ object LessonCatalog {
             title = "Natural Notes in Open Position",
             summary = "Learn all natural notes (C-D-E-F-G-A-B) across frets 0 to 4 without sharps or flats.",
             theoryContent = "Between B–C and E–F there is only 1 fret (half step). All other adjacent natural letters are 2 frets apart (whole step). Memorizing natural notes in frets 0–4 unlocks sight-reading in C major and A minor.",
-            practiceGoal = "Play C Major Position 1 from the 5th string 3rd fret (C3) up to the 1st string 3rd fret (G4).",
-            preset = LessonPreset(WorkbenchMode.SCALES, KeySignature.C_MAJOR, ScaleType.MAJOR, 1),
+            practiceGoal = "In standard tuning, read and play the natural notes from 5th string fret 3 (C3) through 1st string fret 3 (G4); use the open-position 0–4 fret window, not a remote CAGED shape.",
+            preset = LessonPreset(WorkbenchMode.SCALES, KeySignature.C_MAJOR, ScaleType.MAJOR, 0, fretRange = 0..4),
             quizQuestions = listOf(
                 LessonQuizQuestion(
                     prompt = "Which fret on the 5th (A) string produces Middle C (C3 sounding / written C4)?",
@@ -262,7 +273,7 @@ object LessonCatalog {
             tier = LessonTier.ADVANCED,
             title = "Jazz ii7 – V7 – Imaj7 Voice Leading",
             summary = "Master the essential jazz turnaround with guide tones (3rds and 7ths) in any key.",
-            theoryContent = "In a ii7–V7–Imaj7 cadence, the 7th of ii7 resolves smoothly down a half step to the 3rd of V7, and the 7th of V7 resolves down a half step to the 3rd of Imaj7. Practice this progression in Mid-Neck position across flat keys like Bb and Eb.",
+            theoryContent = "In a ii7–V7–Imaj7 cadence, the 7th of ii7 (C in Dm7) resolves down a half step to the 3rd of V7 (B in G7), and the 7th of V7 (F) resolves down a half step to the 3rd of Imaj7 (E). Practice this progression in Mid-Neck position across flat keys like Bb and Eb.",
             practiceGoal = "Play ii7–V7–Imaj7 in Bb Major and Eb Major in Mid-Neck position.",
             preset = LessonPreset(WorkbenchMode.PROGRESSIONS, KeySignature.BB_MAJOR, progressionId = "jazz_251"),
             quizQuestions = listOf(
@@ -407,8 +418,8 @@ object LessonCatalog {
             title = "Alternate Tunings: Drop D & DADGAD",
             summary = "Unlock resonant acoustic drones and effortless one-finger chords by retuning open strings.",
             theoryContent = "Drop D lowers the 6th string to D2 for instant one-finger power chords and deep acoustic bass. DADGAD tunes the guitar to a shimmering Dsus4 chord (D–A–D–G–A–D), beloved by Celtic players, Ani DiFranco, and Joni Mitchell.",
-            practiceGoal = "Switch to DADGAD in the Style Of tab (Ani DiFranco or Joni Mitchell) and explore D Mixolydian across the neck.",
-            preset = LessonPreset(WorkbenchMode.SCALES, KeySignature.D_MAJOR, ScaleType.MIXOLYDIAN, 0),
+            practiceGoal = "Retune string 6 to D2, keeping standard tuning on strings 5–1. Play the D–A–D drone and explore D Mixolydian. Compare the separate DADGAD drone lesson after retuning all three affected strings.",
+            preset = LessonPreset(WorkbenchMode.SCALES, KeySignature.D_MAJOR, ScaleType.MIXOLYDIAN, 0, tuning = GuitarTuning.DROP_D),
             quizQuestions = listOf(
                 LessonQuizQuestion(
                     prompt = "When you strum all six open strings in DADGAD tuning, what chord do they form?",
@@ -461,7 +472,7 @@ object LessonCatalog {
             title = "Arpeggios & Chord-Tone Soloing",
             summary = "Outline chord changes melodically by targeting 3rds and 7ths across every neck position.",
             theoryContent = "Instead of running scales blindly over a progression, highlight the guide tones (3rd and 7th) of each chord as it arrives. Toggle Fretboard Labels to 'Intervals' to see every R, 3, 5, and 7 inside your scale box.",
-            practiceGoal = "Arpeggiate Dm7 → G7 → Cmaj7 in Mid-Neck position and notice the half-step motion from F (b3 of Dm7) to B (3rd of G7).",
+            practiceGoal = "Arpeggiate Dm7 → G7 → Cmaj7 in Mid-Neck position and notice the half-step motion from C (b7 of Dm7) to B (3rd of G7), then F (b7 of G7) to E (3rd of Cmaj7).",
             preset = LessonPreset(WorkbenchMode.PROGRESSIONS, KeySignature.C_MAJOR, progressionId = "jazz_251"),
             quizQuestions = listOf(
                 LessonQuizQuestion(
@@ -479,7 +490,7 @@ object LessonCatalog {
             title = "Odd Meters & Ear-Driven Fluency",
             summary = "Combine 5/4 and 7/8 rhythmic groupings with real-time ear recognition of chords and modes.",
             theoryContent = "Odd meters feel natural when subdivided into groups of 2 and 3 (e.g., 5/4 = 3+2; 7/8 = 2+2+3). Pair rhythmic fluency with daily Ear Training in the Drill tab so your fingers immediately find what your inner ear imagines.",
-            practiceGoal = "Score 5 in a row in Ear Training (both Chord and Melody modes) and play Bach's Bourrée in Sheet Practice at 85 BPM.",
+            practiceGoal = "Count the authored 7/8 pattern in groups of 2+2+3, then identify 5 chords or scales in Ear Training without looking at the fretboard.",
             preset = LessonPreset(WorkbenchMode.SCALES, KeySignature.D_MAJOR, ScaleType.MELODIC_MINOR, 6),
             quizQuestions = listOf(
                 LessonQuizQuestion(
@@ -491,4 +502,13 @@ object LessonCatalog {
             ),
         ),
     )
+
+    /** Existing IDs are persistence keys. Display ordinal follows the teaching sequence. */
+    val allLessons: List<Lesson> by lazy {
+        val extensions = IncrementalCurriculum.lessons
+        val byId = (originalLessons.map(IncrementalCurriculum::refineLegacy) + extensions).associateBy { it.id }
+        val orderedIds = IncrementalCurriculum.orderedIds
+        check(orderedIds.size == byId.size && orderedIds.toSet() == byId.keys)
+        orderedIds.mapIndexed { index, id -> byId.getValue(id).copy(number = index + 1) }
+    }
 }
