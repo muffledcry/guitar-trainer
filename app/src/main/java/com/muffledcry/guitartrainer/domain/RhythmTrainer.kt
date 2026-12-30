@@ -51,6 +51,13 @@ data class TapTempoResult(
     val intervalCount: Int,
 )
 
+data class DeadlineAdvance(
+    val nextStep: Long,
+    val nextDeadlineNanos: Long,
+    val skippedSteps: Long,
+    val measuresCrossed: Long,
+)
+
 /**
  * Pure Kotlin monotonic metronome and rhythm-drill engine.
  * Models written meter denominators, compound 6/8 grouping, odd 7/8 groupings, and absolute nanosecond deadlines.
@@ -129,17 +136,55 @@ object RhythmTrainer {
     }
 
     /**
+     * Advances the musical step index and absolute monotonic deadline together.
+     * Skips expired ticks without firing catch-up bursts and tracks crossed measure boundaries accurately.
+     */
+    fun advanceSchedule(
+        currentStep: Long,
+        currentDeadlineNanos: Long,
+        nowNanos: Long,
+        stepIntervalNanos: Long,
+        stepsPerMeasure: Int,
+    ): DeadlineAdvance {
+        if (stepIntervalNanos <= 0L) {
+            return DeadlineAdvance(
+                nextStep = currentStep + 1L,
+                nextDeadlineNanos = nowNanos,
+                skippedSteps = 0L,
+                measuresCrossed = 0L,
+            )
+        }
+        val candidate = currentDeadlineNanos + stepIntervalNanos
+        val stepsToAdvance = if (candidate > nowNanos) {
+            1L
+        } else {
+            ((nowNanos - currentDeadlineNanos) / stepIntervalNanos) + 1L
+        }
+        val nextStep = currentStep + stepsToAdvance
+        val nextDeadline = currentDeadlineNanos + stepsToAdvance * stepIntervalNanos
+        val measuresCrossed = if (stepsPerMeasure > 0) {
+            (nextStep / stepsPerMeasure) - (currentStep / stepsPerMeasure)
+        } else 0L
+        return DeadlineAdvance(
+            nextStep = nextStep,
+            nextDeadlineNanos = nextDeadline,
+            skippedSteps = (stepsToAdvance - 1L).coerceAtLeast(0L),
+            measuresCrossed = measuresCrossed.coerceAtLeast(0L),
+        )
+    }
+
+    /**
      * Computes the next absolute monotonic deadline without accumulating relative drift
      * or firing catch-up bursts after late scheduler wakeups.
      */
-    fun advanceDeadlineNanos(currentDeadlineNanos: Long, nowNanos: Long, stepIntervalNanos: Long): Long {
-        if (stepIntervalNanos <= 0L) return nowNanos
-        val candidate = currentDeadlineNanos + stepIntervalNanos
-        if (candidate > nowNanos) return candidate
-        val behind = nowNanos - currentDeadlineNanos
-        val stepsToSkip = (behind / stepIntervalNanos) + 1L
-        return currentDeadlineNanos + stepsToSkip * stepIntervalNanos
-    }
+    fun advanceDeadlineNanos(currentDeadlineNanos: Long, nowNanos: Long, stepIntervalNanos: Long): Long =
+        advanceSchedule(
+            currentStep = 0L,
+            currentDeadlineNanos = currentDeadlineNanos,
+            nowNanos = nowNanos,
+            stepIntervalNanos = stepIntervalNanos,
+            stepsPerMeasure = 1,
+        ).nextDeadlineNanos
 
     fun evaluateTapTempo(tapTimesMs: List<Long>): TapTempoResult? {
         if (tapTimesMs.size < 2) return null

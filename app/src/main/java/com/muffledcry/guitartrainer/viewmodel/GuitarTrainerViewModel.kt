@@ -1087,34 +1087,81 @@ class GuitarTrainerViewModel(
             )
         }
         rhythmJob = viewModelScope.launch {
-            var step = 0
+            var step = 0L
+            var measuresCompleted = 0L
             var nextDeadlineNanos = rhythmClock.nowNanos()
+
             while (isActive && sessionId == rhythmSessionId && _uiState.value.isPlayingRhythm) {
-                val nowNanos = rhythmClock.nowNanos()
-                val normalized = if (totalSteps > 0) step % totalSteps else 0
+                var nowNanos = rhythmClock.nowNanos()
+
+                // If the scheduled tick already expired (multi-step wakeup delay), skip expired ticks
+                // and advance step index, deadline, measure count, and tap anchor together without playing stale accents.
+                if (nowNanos >= nextDeadlineNanos + stepNanos) {
+                    val skipped = RhythmTrainer.advanceSchedule(
+                        currentStep = step,
+                        currentDeadlineNanos = nextDeadlineNanos,
+                        nowNanos = nowNanos,
+                        stepIntervalNanos = stepNanos,
+                        stepsPerMeasure = totalSteps,
+                    )
+                    step = skipped.nextStep
+                    nextDeadlineNanos = skipped.nextDeadlineNanos
+                    measuresCompleted += skipped.measuresCrossed
+                    val subOffset = step % subdivision.stepsPerUnit
+                    lastRhythmPulseNanos = nextDeadlineNanos - (subOffset * stepNanos)
+                    val waitMs = ((nextDeadlineNanos - rhythmClock.nowNanos()) / RhythmTrainer.NANOS_PER_MS).coerceAtLeast(1L)
+                    delay(waitMs)
+                    continue
+                }
+
+                val normalized = if (totalSteps > 0) (step % totalSteps).toInt() else 0
                 val isDown = RhythmTrainer.isDownbeat(normalized, timeSignature, subdivision)
                 val isPulse = RhythmTrainer.isUnitPulse(normalized, subdivision)
                 val unitNumber = RhythmTrainer.currentUnitNumber(normalized, timeSignature, subdivision)
                 val isGroupAccent = isPulse && unitNumber in groupAccents
                 val accentDown = _uiState.value.rhythmAccentDownbeat
 
+                if (step > 0L && isDown) {
+                    measuresCompleted = step / totalSteps
+                }
                 if (isPulse) {
                     lastRhythmPulseNanos = nextDeadlineNanos
+                } else if (lastRhythmPulseNanos <= 0L) {
+                    val subOffset = step % subdivision.stepsPerUnit
+                    lastRhythmPulseNanos = nextDeadlineNanos - (subOffset * stepNanos)
                 }
+
                 _uiState.update { current ->
-                    val nextMeasures = if (step > 0 && isDown) current.rhythmMeasuresCompleted + 1 else current.rhythmMeasuresCompleted
-                    current.copy(rhythmCurrentStep = normalized, rhythmMeasuresCompleted = nextMeasures)
+                    current.copy(
+                        rhythmCurrentStep = normalized,
+                        rhythmMeasuresCompleted = measuresCompleted.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    )
                 }
                 if (_uiState.value.audioEnabled) {
                     val accent = (isDown && accentDown) || (isGroupAccent && !isDown && accentDown)
                     audioPlayer.playMetronomeClick(accent = accent, isBeat = isPulse)
                 }
 
-                // Advance along absolute monotonic deadline without accumulating drift or bursting.
-                nextDeadlineNanos = RhythmTrainer.advanceDeadlineNanos(nextDeadlineNanos, nowNanos, stepNanos)
+                // Advance deadline and musical step index together along the absolute monotonic timeline.
+                nowNanos = rhythmClock.nowNanos()
+                val advance = RhythmTrainer.advanceSchedule(
+                    currentStep = step,
+                    currentDeadlineNanos = nextDeadlineNanos,
+                    nowNanos = nowNanos,
+                    stepIntervalNanos = stepNanos,
+                    stepsPerMeasure = totalSteps,
+                )
+                step = advance.nextStep
+                nextDeadlineNanos = advance.nextDeadlineNanos
+                if (advance.skippedSteps > 0L) {
+                    measuresCompleted += advance.measuresCrossed
+                    val subOffset = step % subdivision.stepsPerUnit
+                    lastRhythmPulseNanos = nextDeadlineNanos - (subOffset * stepNanos)
+                    // Clamp visual phase only when skipping past expired measure boundary;
+                    // next iteration will update UI cleanly on the live tick.
+                }
                 val waitMs = ((nextDeadlineNanos - rhythmClock.nowNanos()) / RhythmTrainer.NANOS_PER_MS).coerceAtLeast(1L)
                 delay(waitMs)
-                step++
             }
         }
     }

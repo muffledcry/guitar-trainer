@@ -456,4 +456,64 @@ class GuitarTrainerViewModelTest {
         viewModel.resetRhythmDrill()
         assertEquals(0, viewModel.uiState.value.rhythmTapCount)
     }
+
+    @Test
+    fun rhythmDrill_fakeClockMultiStepDelay_advancesStepAccentMeasureAndTapAnchorTogether() = runTest {
+        var fakeNowNanos = 1_000_000_000L // t = 1.000s
+        val fakeAudio = NoOpGuitarAudioPlayer()
+        val vm = GuitarTrainerViewModel(
+            repository = InMemoryGuitarTrainerRepository(),
+            audioPlayer = fakeAudio,
+            random = Random(42),
+            rhythmClock = com.muffledcry.guitartrainer.domain.RhythmClock { fakeNowNanos },
+        )
+
+        vm.selectDestination(AppDestination.DRILL)
+        vm.selectDrillSubTab(DrillSubTab.RHYTHM)
+        vm.selectRhythmBpm(120) // 4/4 pulse = 500 ms per beat, 2000 ms per measure
+        vm.selectRhythmTimeSignature(com.muffledcry.guitartrainer.domain.TimeSignature.FOUR_FOUR)
+        vm.selectRhythmSubdivision(com.muffledcry.guitartrainer.domain.RhythmSubdivision.PULSE)
+
+        vm.toggleRhythmPlayback()
+        testScheduler.runCurrent()
+
+        // Tick 0 fires at t = 1.000s: measure 0 completed, beat 1 (step 0), accented downbeat.
+        assertEquals(0, vm.uiState.value.rhythmCurrentStep)
+        assertEquals(0, vm.uiState.value.rhythmMeasuresCompleted)
+        assertEquals(listOf(true to true), fakeAudio.playedClicks)
+
+        // Simulate a 5.2-step (2600 ms) scheduler wakeup stall: t jumps from 1.000s to 3.600s.
+        // Expected timeline position:
+        //   t = 1.000s -> step 0 (M1, beat 1)
+        //   t = 1.500s -> step 1 (M1, beat 2) [skipped]
+        //   t = 2.000s -> step 2 (M1, beat 3) [skipped]
+        //   t = 2.500s -> step 3 (M1, beat 4) [skipped]
+        //   t = 3.000s -> step 4 (M2, beat 1) [skipped]
+        //   t = 3.500s -> step 5 (M2, beat 2) [skipped]
+        //   Next on-time tick: t = 4.000s -> step 6 (M2, beat 3, normalized step 2, non-accented)
+        fakeNowNanos = 3_600_000_000L
+        testScheduler.advanceTimeBy(500L)
+        testScheduler.runCurrent()
+
+        // No stale clicks should have been emitted during the expired-tick skip!
+        assertEquals(1, fakeAudio.playedClicks.size)
+
+        // Now advance fake clock to the synchronized next tick (t = 4.000s).
+        fakeNowNanos = 4_000_000_000L
+        testScheduler.advanceTimeBy(400L)
+        testScheduler.runCurrent()
+
+        assertEquals(2, vm.uiState.value.rhythmCurrentStep) // beat 3 (0-based index 2)
+        assertEquals(1, vm.uiState.value.rhythmMeasuresCompleted) // crossed into measure 2
+        assertEquals(2, fakeAudio.playedClicks.size)
+        assertEquals(false to true, fakeAudio.playedClicks.last()) // beat 3 is NOT downbeat accent
+
+        // Tap at t = 4.010s (+10 ms after scheduled beat 3) must score as on pulse against the new anchor.
+        vm.tapRhythmBeat(nowNanos = 4_010_000_000L)
+        assertEquals(1, vm.uiState.value.rhythmTapCount)
+        assertEquals(1, vm.uiState.value.rhythmOnBeatCount)
+        assertTrue(vm.uiState.value.rhythmTapFeedback!!.contains("On pulse (+10 ms"))
+
+        vm.stopPlayback()
+    }
 }
