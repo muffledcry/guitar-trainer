@@ -411,4 +411,31 @@ class GuitarTrainerViewModelTest {
         assertEquals(1, viewModel.uiState.value.masteryDueCount)
         assertEquals(2, viewModel.uiState.value.cardsForScope(config)[40]?.attempts)
     }
+
+    @Test
+    fun rhythmDrill_configuresTempoTapAndResetsOnStop() = runTest {
+        viewModel.selectDestination(AppDestination.DRILL)
+        viewModel.selectDrillSubTab(DrillSubTab.RHYTHM)
+        assertTrue(viewModel.uiState.value.activeFretboardNotes.isEmpty())
+        assertTrue(viewModel.uiState.value.activeStaffNotes.isEmpty())
+
+        viewModel.selectRhythmBpm(120)
+        viewModel.selectRhythmTimeSignature(com.muffledcry.guitartrainer.domain.TimeSignature.THREE_FOUR)
+        viewModel.selectRhythmSubdivision(com.muffledcry.guitartrainer.domain.RhythmSubdivision.EIGHTH)
+        assertEquals(120, viewModel.uiState.value.rhythmBpm)
+        assertEquals(com.muffledcry.guitartrainer.domain.TimeSignature.THREE_FOUR, viewModel.uiState.value.rhythmTimeSignature)
+        assertEquals(com.muffledcry.guitartrainer.domain.RhythmSubdivision.EIGHTH, viewModel.uiState.value.rhythmSubdivision)
+
+        viewModel.tapRhythmTempo(nowMs = 1000L)
+        viewModel.tapRhythmTempo(nowMs = 1600L)
+        viewModel.tapRhythmTempo(nowMs = 2200L)
+        assertEquals(100, viewModel.uiState.value.rhythmBpm)
+
+        viewModel.toggleRhythmPlayback()
+        assertTrue(viewModel.uiState.value.isPlayingRhythm)
+        viewModel.stopPlayback()
+        assertEquals(false, viewModel.uiState.value.isPlayingRhythm)
+        viewModel.resetRhythmDrill()
+        assertEquals(0, viewModel.uiState.value.rhythmTapCount)
+    }
 }

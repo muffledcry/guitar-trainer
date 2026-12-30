@@ -38,6 +38,8 @@ import com.muffledcry.guitartrainer.domain.PositionZone
 import com.muffledcry.guitartrainer.domain.ProgressionCatalog
 import com.muffledcry.guitartrainer.domain.PublicDomainSheetLibrary
 import com.muffledcry.guitartrainer.domain.ResolvedProgression
+import com.muffledcry.guitartrainer.domain.RhythmSubdivision
+import com.muffledcry.guitartrainer.domain.RhythmTrainer
 import com.muffledcry.guitartrainer.domain.ScaleCatalog
 import com.muffledcry.guitartrainer.domain.ScalePosition
 import com.muffledcry.guitartrainer.domain.ScaleType
@@ -45,6 +47,7 @@ import com.muffledcry.guitartrainer.domain.SheetMusicImporter
 import com.muffledcry.guitartrainer.domain.SheetPiece
 import com.muffledcry.guitartrainer.domain.StaffMapper
 import com.muffledcry.guitartrainer.domain.StaffNote
+import com.muffledcry.guitartrainer.domain.TimeSignature
 import com.muffledcry.guitartrainer.domain.WorkbenchMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +80,7 @@ enum class DrillSubTab(val label: String) {
     SIGHT_READING("Sight-Reading"),
     EAR_TRAINING("Ear Training"),
     MASTERY("Fretboard Mastery"),
+    RHYTHM("Rhythm"),
 }
 
 enum class NoteLabelMode(val displayName: String) {
@@ -166,6 +170,17 @@ data class GuitarTrainerUiState(
     val earStreak: Int = 0,
     val earCorrectCount: Int = 0,
     val earTotalCount: Int = 0,
+    // Rhythm & Metronome Drill
+    val rhythmBpm: Int = 92,
+    val rhythmTimeSignature: TimeSignature = TimeSignature.FOUR_FOUR,
+    val rhythmSubdivision: RhythmSubdivision = RhythmSubdivision.QUARTER,
+    val rhythmAccentDownbeat: Boolean = true,
+    val isPlayingRhythm: Boolean = false,
+    val rhythmCurrentStep: Int = 0,
+    val rhythmMeasuresCompleted: Int = 0,
+    val rhythmTapFeedback: String? = null,
+    val rhythmOnBeatCount: Int = 0,
+    val rhythmTapCount: Int = 0,
     // Status feedback
     val statusMessage: String? = null,
 ) {
@@ -255,6 +270,7 @@ data class GuitarTrainerUiState(
                     emptyList()
                 }
             }
+            destination == AppDestination.DRILL && drillSubTab == DrillSubTab.RHYTHM -> emptyList()
             destination == AppDestination.DRILL && currentDrill != null -> {
                 val d = currentDrill
                 if (drillAnsweredOption == null) emptyList() else listOf(
@@ -330,6 +346,7 @@ data class GuitarTrainerUiState(
                     emptyList()
                 }
             }
+            destination == AppDestination.DRILL && drillSubTab == DrillSubTab.RHYTHM -> emptyList()
             destination == AppDestination.DRILL && currentDrill != null -> {
                 if (drillAnsweredOption == null) emptyList() else listOf(
                     StaffMapper.mapMidiToStaff(
@@ -415,7 +432,10 @@ class GuitarTrainerViewModel(
     private var progressionJob: Job? = null
     private var sheetPlaybackJob: Job? = null
     private var lessonPlaybackJob: Job? = null
+    private var rhythmJob: Job? = null
     private var lessonPlaybackGeneration = 0L
+    private val rhythmTapTimesMs = mutableListOf<Long>()
+    private var lastRhythmBeatEpochMs = 0L
 
     init {
         viewModelScope.launch {
@@ -464,6 +484,7 @@ class GuitarTrainerViewModel(
                 DrillSubTab.SIGHT_READING -> generateNextDrill()
                 DrillSubTab.EAR_TRAINING -> generateNextEarQuestion(autoPlay = false)
                 DrillSubTab.MASTERY -> { if (_uiState.value.masteryRound == null) startMastery(defaultMasteryConfig()); Unit }
+                DrillSubTab.RHYTHM -> Unit
             }
         }
     }
@@ -519,6 +540,7 @@ class GuitarTrainerViewModel(
             DrillSubTab.SIGHT_READING -> generateNextDrill()
             DrillSubTab.EAR_TRAINING -> generateNextEarQuestion(autoPlay = false)
             DrillSubTab.MASTERY -> { if (_uiState.value.masteryRound == null) startMastery(defaultMasteryConfig()); Unit }
+            DrillSubTab.RHYTHM -> Unit
         }
     }
 
@@ -555,6 +577,7 @@ class GuitarTrainerViewModel(
                 DrillSubTab.SIGHT_READING -> generateNextDrill()
                 DrillSubTab.EAR_TRAINING -> generateNextEarQuestion(autoPlay = false)
                 DrillSubTab.MASTERY -> Unit // the active round keeps its settings
+                DrillSubTab.RHYTHM -> Unit
             }
         }
     }
@@ -769,6 +792,7 @@ class GuitarTrainerViewModel(
             state.destination == AppDestination.LESSONS && state.lessonsSubTab == LessonsSubTab.CURRICULUM -> toggleLessonExercisePlayback()
             state.destination == AppDestination.SHEET -> toggleSheetPlayback()
             state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.MASTERY -> hearMasteryAnswer()
+            state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.RHYTHM -> toggleRhythmPlayback()
             state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.SIGHT_READING -> hearDrillPitch()
             state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.EAR_TRAINING -> playEarPrompt()
             state.destination == AppDestination.CHORDS ||
@@ -965,8 +989,128 @@ class GuitarTrainerViewModel(
         sheetPlaybackJob = null
         lessonPlaybackJob?.cancel()
         lessonPlaybackJob = null
+        rhythmJob?.cancel()
+        rhythmJob = null
         audioPlayer.stopAll()
-        _uiState.update { it.copy(isPlayingProgression = false, isPlayingSheet = false, isPlayingLessonExercise = false) }
+        _uiState.update {
+            it.copy(
+                isPlayingProgression = false,
+                isPlayingSheet = false,
+                isPlayingLessonExercise = false,
+                isPlayingRhythm = false,
+            )
+        }
+    }
+
+    // --- Rhythm & Metronome Drill ---
+
+    fun selectRhythmBpm(bpm: Int) {
+        _uiState.update { it.copy(rhythmBpm = RhythmTrainer.clampBpm(bpm)) }
+    }
+
+    fun selectRhythmTimeSignature(timeSignature: TimeSignature) {
+        _uiState.update {
+            it.copy(
+                rhythmTimeSignature = timeSignature,
+                rhythmCurrentStep = 0,
+            )
+        }
+    }
+
+    fun selectRhythmSubdivision(subdivision: RhythmSubdivision) {
+        _uiState.update {
+            it.copy(
+                rhythmSubdivision = subdivision,
+                rhythmCurrentStep = 0,
+            )
+        }
+    }
+
+    fun toggleRhythmAccentDownbeat() {
+        _uiState.update { it.copy(rhythmAccentDownbeat = !it.rhythmAccentDownbeat) }
+    }
+
+    fun toggleRhythmPlayback() {
+        if (_uiState.value.isPlayingRhythm) {
+            stopPlayback()
+            return
+        }
+        stopPlayback()
+        _uiState.update { it.copy(isPlayingRhythm = true, rhythmCurrentStep = 0) }
+        rhythmJob = viewModelScope.launch {
+            var step = 0
+            while (isActive && _uiState.value.isPlayingRhythm) {
+                val state = _uiState.value
+                val totalSteps = RhythmTrainer.totalStepsPerMeasure(state.rhythmTimeSignature, state.rhythmSubdivision)
+                val normalized = if (totalSteps > 0) step % totalSteps else 0
+                val isDown = RhythmTrainer.isDownbeat(normalized, state.rhythmTimeSignature, state.rhythmSubdivision)
+                val isBeat = RhythmTrainer.isQuarterBeat(normalized, state.rhythmSubdivision)
+                if (isBeat) {
+                    lastRhythmBeatEpochMs = System.currentTimeMillis()
+                }
+                _uiState.update { current ->
+                    val nextMeasures = if (step > 0 && isDown) current.rhythmMeasuresCompleted + 1 else current.rhythmMeasuresCompleted
+                    current.copy(rhythmCurrentStep = normalized, rhythmMeasuresCompleted = nextMeasures)
+                }
+                if (state.audioEnabled) {
+                    val midi = RhythmTrainer.clickMidi(isDown, isBeat, state.rhythmAccentDownbeat)
+                    audioPlayer.pluckNote(midi)
+                }
+                delay(RhythmTrainer.stepIntervalMs(state.rhythmBpm, state.rhythmSubdivision))
+                step++
+            }
+        }
+    }
+
+    fun tapRhythmTempo(nowMs: Long = System.currentTimeMillis()) {
+        if (rhythmTapTimesMs.isNotEmpty() && nowMs - rhythmTapTimesMs.last() > RhythmTrainer.MAX_TAP_GAP_MS) {
+            rhythmTapTimesMs.clear()
+        }
+        rhythmTapTimesMs.add(nowMs)
+        if (rhythmTapTimesMs.size > RhythmTrainer.MAX_RETAINED_TAPS) {
+            rhythmTapTimesMs.removeAt(0)
+        }
+        val result = RhythmTrainer.evaluateTapTempo(rhythmTapTimesMs)
+        if (result != null) {
+            _uiState.update {
+                it.copy(
+                    rhythmBpm = result.bpm,
+                    rhythmTapFeedback = "Tap tempo set to ${result.bpm} BPM (${result.intervalCount} intervals)",
+                )
+            }
+        } else {
+            _uiState.update { it.copy(rhythmTapFeedback = "Keep tapping to calculate tempo…") }
+        }
+    }
+
+    fun tapRhythmBeat(nowMs: Long = System.currentTimeMillis()) {
+        val state = _uiState.value
+        val beatMs = RhythmTrainer.beatIntervalMs(state.rhythmBpm)
+        val anchor = if (lastRhythmBeatEpochMs > 0L) lastRhythmBeatEpochMs else nowMs
+        val offset = RhythmTrainer.measureBeatTimingOffset(nowMs, anchor, beatMs)
+        val onBeat = RhythmTrainer.isOnBeat(offset)
+        val label = RhythmTrainer.timingOffsetLabel(offset)
+        _uiState.update {
+            it.copy(
+                rhythmTapCount = it.rhythmTapCount + 1,
+                rhythmOnBeatCount = if (onBeat) it.rhythmOnBeatCount + 1 else it.rhythmOnBeatCount,
+                rhythmTapFeedback = label,
+            )
+        }
+    }
+
+    fun resetRhythmDrill() {
+        rhythmTapTimesMs.clear()
+        lastRhythmBeatEpochMs = 0L
+        _uiState.update {
+            it.copy(
+                rhythmCurrentStep = 0,
+                rhythmMeasuresCompleted = 0,
+                rhythmTapFeedback = null,
+                rhythmOnBeatCount = 0,
+                rhythmTapCount = 0,
+            )
+        }
     }
 
     // --- Lessons ---

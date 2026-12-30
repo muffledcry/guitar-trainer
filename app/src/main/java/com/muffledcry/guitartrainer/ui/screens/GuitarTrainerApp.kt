@@ -1677,6 +1677,8 @@ private fun DrillAndEarWorkspace(
             }
         } else if (state.drillSubTab == DrillSubTab.MASTERY) {
             FretboardMasteryPanel(state, viewModel)
+        } else if (state.drillSubTab == DrillSubTab.RHYTHM) {
+            RhythmDrillPanel(state = state, viewModel = viewModel)
         } else {
             val drill = state.currentDrill
             val accuracy = if (state.drillTotalCount > 0) (state.drillCorrectCount * 100) / state.drillTotalCount else 0
@@ -1797,7 +1799,7 @@ private fun DrillAndEarWorkspace(
 }
 
 @Composable
-private fun KpiCard(title: String, value: String, modifier: Modifier = Modifier) {
+internal fun KpiCard(title: String, value: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,

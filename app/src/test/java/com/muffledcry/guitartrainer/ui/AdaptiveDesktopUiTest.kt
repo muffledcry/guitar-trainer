@@ -229,4 +229,21 @@ class AdaptiveDesktopUiTest {
             }
         }
     }
+
+    @Test
+    @Config(qualifiers = "w860dp-h800dp")
+    fun rhythmSubTab_rendersMetronomeControlsAndSwitchesSubdivision() {
+        val vm = createViewModel()
+        composeRule.setContent { GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) } }
+        composeRule.onNodeWithText("Drill").performClick()
+        composeRule.onNodeWithText("Rhythm").performClick()
+        composeRule.onNodeWithText("Rhythm & Metronome Drill").assertIsDisplayed()
+        composeRule.onNodeWithText("Start Metronome").assertIsDisplayed()
+        composeRule.onNodeWithText("Tap Tempo").assertIsDisplayed()
+        composeRule.onNodeWithText("3/4").performScrollTo().performClick()
+        composeRule.onNodeWithText("Triplet").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(vm.uiState.value.rhythmTimeSignature == com.muffledcry.guitartrainer.domain.TimeSignature.THREE_FOUR)
+        assertTrue(vm.uiState.value.rhythmSubdivision == com.muffledcry.guitartrainer.domain.RhythmSubdivision.TRIPLET)
+    }
 }
