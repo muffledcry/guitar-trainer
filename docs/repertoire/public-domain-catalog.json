@@ -1,0 +1,1291 @@
+{
+  "schema_version": 1,
+  "catalog_id": "guitar-trainer-historical-repertoire-2026-12-30",
+  "research_date": "2026-12-30",
+  "scope": "Metadata and candidate source editions only. No musical note bytes, recordings, score downloads or approved distributable assets.",
+  "policy": {
+    "edition_year_cutoff": 1930,
+    "target_jurisdiction": "US initial screening only; independently review each intended distribution territory",
+    "public_domain_basis": "Historical source publication/date and source page rights label where available. Modern engraving, arrangements, editorial markings, digital encoding and recording rights assessed separately.",
+    "approval_default": "not_approved",
+    "never_import_automatically": true
+  },
+  "entries": [
+    {
+      "id": "sor-op60",
+      "title": "Introduction à l'étude de la guitare, Op. 60 (25 progressive studies)",
+      "creator": "Fernando Sor",
+      "edition_date": "1837",
+      "edition_year_max": 1837,
+      "date_basis": "dated",
+      "edition": "Paris, chez l’auteur; Royal Danish Library scan",
+      "source_url": "https://imslp.org/wiki/Introduction_%C3%A0_l%27%C3%A9tude_de_la_guitare,_Op.60_(Sor,_Fernando)",
+      "source_ids": [
+        "IMSLP836891"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "position reading",
+        "phrasing",
+        "progressive technical study"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "carcassi-op60",
+      "title": "25 Etudes, Op. 60",
+      "creator": "Matteo Carcassi",
+      "edition_date": "1852",
+      "edition_year_max": 1852,
+      "date_basis": "dated",
+      "edition": "Mainz, Schott, plate 11425; Royal Danish Library",
+      "source_url": "https://imslp.org/wiki/Etudes%2C_Op.60_(Carcassi%2C_Matteo)",
+      "source_ids": [
+        "IMSLP34392"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "intermediate–advanced",
+      "skills": [
+        "rhythm",
+        "melodic studies",
+        "arpeggios"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "aguado-method",
+      "title": "Nuevo método para guitarra",
+      "creator": "Dionisio Aguado",
+      "edition_date": "1843",
+      "edition_year_max": 1843,
+      "date_basis": "dated",
+      "edition": "Madrid, Benito Campo",
+      "source_url": "https://imslp.org/wiki/Nuevo_m%C3%A9todo_para_guitarra_(Aguado,_Dionisio)",
+      "source_ids": [
+        "IMSLP265882"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "foundation–advanced",
+      "skills": [
+        "technical studies",
+        "classical right hand"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Select individual exercises; historical technique guidance needs contemporary ergonomic review."
+    },
+    {
+      "id": "tarrega-recuerdos",
+      "title": "Recuerdos de la Alhambra",
+      "creator": "Francisco Tárrega",
+      "edition_date": "1908",
+      "edition_year_max": 1908,
+      "date_basis": "dated",
+      "edition": "Madrid, Ildefonso Alier, plate 1102; Biblioteca Nacional de España MC/3763/50",
+      "source_url": "https://imslp.org/wiki/Recuerdos_de_la_Alhambra_(T%C3%A1rrega,_Francisco)",
+      "source_ids": [
+        "IMSLP496026"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "advanced",
+      "skills": [
+        "tremolo",
+        "voice independence",
+        "phrasing"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "sor-op32",
+      "title": "6 Petites Pièces, Op. 32",
+      "creator": "Fernando Sor",
+      "edition_date": "circa 1830",
+      "edition_year_max": 1830,
+      "date_basis": "approximate",
+      "edition": "Bonn, Simrock, plate 2819",
+      "source_url": "https://imslp.org/wiki/6_Petites_Pi%C3%A8ces,_Op.32_(Sor,_Fernando)",
+      "source_ids": [
+        "IMSLP266297"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "character pieces",
+        "phrasing",
+        "notation"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "coste-op39",
+      "title": "Andante et Menuet, Op. 39",
+      "creator": "Napoléon Coste",
+      "edition_date": "1911",
+      "edition_year_max": 1911,
+      "date_basis": "dated",
+      "edition": "Munich, Verlag Gitarrefreund",
+      "source_url": "https://imslp.org/wiki/Andante_et_menuet,_Op.39_(Coste,_Napol%C3%A9on)",
+      "source_ids": [
+        "IMSLP43851"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "intermediate–advanced",
+      "skills": [
+        "articulation",
+        "contrasting dances"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "darr-serenade",
+      "title": "Serenade for 2 Guitars",
+      "creator": "Adam Darr",
+      "edition_date": "1906",
+      "edition_year_max": 1906,
+      "date_basis": "dated",
+      "edition": "Augsburg, Freie Vereinigung zur Förderung guter Guitaremusik, plate III,4",
+      "source_url": "https://imslp.org/wiki/Serenade_for_2_Guitars_(Darr,_Adam)",
+      "source_ids": [
+        "IMSLP44247",
+        "IMSLP44248"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "intermediate",
+      "skills": [
+        "duet",
+        "part independence",
+        "ensemble practice"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Use only the identified historical Guitar 1 and Guitar 2 parts; require multi-part/voice representation."
+    },
+    {
+      "id": "auld-lang-syne",
+      "title": "Auld Lang Syne",
+      "creator": "Traditional air",
+      "edition_date": "1820",
+      "edition_year_max": 1820,
+      "date_basis": "dated",
+      "edition": "Boston, G. Graupner; Library of Congress sheet",
+      "source_url": "https://www.loc.gov/item/2014568163/",
+      "source_ids": [
+        "LOC2014568163"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_original_arrangement_review",
+      "difficulty": "beginner–foundation",
+      "skills": [
+        "recognizable melody",
+        "strumming",
+        "phrasing"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Historical sheet music; author a labeled guitar adaptation rather than borrowing modern tabs."
+    },
+    {
+      "id": "joplin-entertainer",
+      "title": "The Entertainer",
+      "creator": "Scott Joplin",
+      "edition_date": "1902",
+      "edition_year_max": 1902,
+      "date_basis": "dated",
+      "edition": "John Stark; Library of Congress piano score",
+      "source_url": "https://www.loc.gov/item/2023864238/",
+      "source_ids": [
+        "LOC2023864238"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_original_arrangement_review",
+      "difficulty": "advanced",
+      "skills": [
+        "ragtime syncopation",
+        "bass/melody",
+        "arranging"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Piano original; new guitar adaptation may require editorial changes, label them."
+    },
+    {
+      "id": "ferrer-collection",
+      "title": "Compositions and Arrangements for the Guitar",
+      "creator": "Manuel Ygnacio Ferrer",
+      "edition_date": "1910",
+      "edition_year_max": 1910,
+      "date_basis": "dated",
+      "edition": "Boston, Oliver Ditson; Sibley scan",
+      "source_url": "https://imslp.org/wiki/Compositions_and_Arrangements_for_the_Guitar_(Ferrer,_Manuel_Ygnacio)",
+      "source_ids": [
+        "IMSLP441002"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "Spanish Fandango",
+        "Mexican Waltz",
+        "Spanish Mazurkas",
+        "period guitar repertoire"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Select pieces individually; source metadata regional code V/V/C requires territory-specific verification. See Spanish Fandango p.6, Mexican Waltz p.8, Spanish Mazurkas pp.12–13 (edition pagination to verify)."
+    },
+    {
+      "id": "worrall-fandango",
+      "title": "Spanish Fandango",
+      "creator": "Henry Worrall",
+      "edition_date": "1882",
+      "edition_year_max": 1882,
+      "date_basis": "dated",
+      "edition": "J. Church & Co.; Mutopia PD-tagged encoding of historical edition",
+      "source_url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=2036",
+      "source_ids": [
+        "Mutopia-2036"
+      ],
+      "source_format": "lilypond_midi",
+      "ingestion_status": "convert_review",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "open tuning",
+        "American parlor guitar",
+        "fingerpicking"
+      ],
+      "priority": "P0",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "source page explicitly labels encoding public domain; reverify exact file",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify the tuning indicated by the historical score; convert inspected LilyPond locally or transcribe to MusicXML. MIDI is a comparison aid, not canonical notation."
+    },
+    {
+      "id": "horetzky-auld-lang-syne",
+      "title": "Auld Lang Syne (No. 31, 60 National Airs)",
+      "creator": "Traditional; Felix Horetzky, historical guitar arrangement",
+      "edition_date": "circa 1840",
+      "edition_year_max": 1840,
+      "date_basis": "approximate",
+      "edition": "Chappell, plate 6190; Boije #268 (donated 1924); Mutopia PD-tagged digital encoding",
+      "source_url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1121",
+      "source_ids": [
+        "Mutopia-1121",
+        "IMSLP531318"
+      ],
+      "source_format": "lilypond_midi",
+      "ingestion_status": "convert_review",
+      "difficulty": "beginner–intermediate",
+      "skills": [
+        "familiar melody",
+        "chord-melody",
+        "phrasing"
+      ],
+      "priority": "P0",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "source page explicitly labels encoding public domain; reverify exact file",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Historical edition: https://imslp.org/wiki/60_National_Airs_(Horetzky,_Felix)"
+    },
+    {
+      "id": "horetzky-au-clair-de-la-lune",
+      "title": "Au Clair de la Lune (No. 21, 60 National Airs)",
+      "creator": "Traditional; Felix Horetzky, historical guitar arrangement",
+      "edition_date": "circa 1840",
+      "edition_year_max": 1840,
+      "date_basis": "approximate",
+      "edition": "Chappell, plate 6190; Boije #268 (donated 1924); Mutopia PD-tagged encoding",
+      "source_url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1111",
+      "source_ids": [
+        "Mutopia-1111",
+        "IMSLP531318"
+      ],
+      "source_format": "lilypond_midi",
+      "ingestion_status": "convert_review",
+      "difficulty": "beginner–foundation",
+      "skills": [
+        "familiar melody",
+        "chord-melody",
+        "reading"
+      ],
+      "priority": "P0",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "source page explicitly labels encoding public domain; reverify exact file",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Historical edition: https://imslp.org/wiki/60_National_Airs_(Horetzky,_Felix)"
+    },
+    {
+      "id": "horetzky-john-anderson",
+      "title": "John Anderson (No. 13, 60 National Airs)",
+      "creator": "Traditional; Felix Horetzky, historical guitar arrangement",
+      "edition_date": "circa 1840",
+      "edition_year_max": 1840,
+      "date_basis": "approximate",
+      "edition": "Chappell, plate 6190; Boije #268 (donated 1924); Mutopia PD-tagged encoding",
+      "source_url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1103",
+      "source_ids": [
+        "Mutopia-1103",
+        "IMSLP531318"
+      ],
+      "source_format": "lilypond_midi",
+      "ingestion_status": "convert_review",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "folk melody",
+        "accompaniment",
+        "rhythm"
+      ],
+      "priority": "P0",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "source page explicitly labels encoding public domain; reverify exact file",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Historical edition: https://imslp.org/wiki/60_National_Airs_(Horetzky,_Felix)"
+    },
+    {
+      "id": "greensleeves-ground",
+      "title": "Greensleeves to a Ground",
+      "creator": "Anonymous",
+      "edition_date": "1705",
+      "edition_year_max": 1705,
+      "date_basis": "dated",
+      "edition": "Fourth edition, Playford, The Division Violin; Royal College of Music London; Mutopia PD-tagged encoding",
+      "source_url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1730",
+      "source_ids": [
+        "Mutopia-1730"
+      ],
+      "source_format": "lilypond_midi",
+      "ingestion_status": "convert_original_arrangement_review",
+      "difficulty": "beginner melody–advanced variations",
+      "skills": [
+        "modal melody",
+        "variation",
+        "ornamentation"
+      ],
+      "priority": "P0",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "source page explicitly labels encoding public domain; reverify exact file",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Historical violin source; compare current pd_greensleeves only after identifying its arrangement, or make newly authored guitar adaptation."
+    },
+    {
+      "id": "fur-elise",
+      "title": "Für Elise, WoO 59",
+      "creator": "Ludwig van Beethoven",
+      "edition_date": "1888",
+      "edition_year_max": 1888,
+      "date_basis": "dated",
+      "edition": "Breitkopf & Härtel; historical piano edition; Mutopia PD-tagged encoding",
+      "source_url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931",
+      "source_ids": [
+        "Mutopia-931"
+      ],
+      "source_format": "lilypond_midi",
+      "ingestion_status": "convert_original_arrangement_review",
+      "difficulty": "beginner melody–advanced arrangement",
+      "skills": [
+        "familiar melody",
+        "voice-leading",
+        "arranging"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "source page explicitly labels encoding public domain; reverify exact file",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Do not use modern guitar arrangements or recordings; exact piano source is basis for original adaptation."
+    },
+    {
+      "id": "holland-andante",
+      "title": "Andante and Variation in C major",
+      "creator": "Justin Holland",
+      "edition_date": "1878",
+      "edition_year_max": 1878,
+      "date_basis": "dated",
+      "edition": "Boston, Lee & Shepard; Music and Some Highly Musical People",
+      "source_url": "https://imslp.org/wiki/Andante_and_Variation_in_C_major_(Holland,_Justin)",
+      "source_ids": [
+        "IMSLP342270"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "intermediate",
+      "skills": [
+        "melodic variation",
+        "African-American guitar history"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "holland-william-tell",
+      "title": "William Tell",
+      "creator": "Gioachino Rossini; Justin Holland, historical guitar arrangement",
+      "edition_date": "1868",
+      "edition_year_max": 1868,
+      "date_basis": "dated",
+      "edition": "Chicago, S. Brainard & Sons, plate 12591.3",
+      "source_url": "https://imslp.org/wiki/William_Tell_(Holland,_Justin)",
+      "source_ids": [
+        "IMSLP449182"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "intermediate–advanced",
+      "skills": [
+        "opera melody",
+        "historical arrangement",
+        "articulation"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "memphis-blues",
+      "title": "The Memphis Blues",
+      "creator": "W. C. Handy; lyricist George A. Norton",
+      "edition_date": "1913",
+      "edition_year_max": 1913,
+      "date_basis": "dated",
+      "edition": "New York, Joe Morris Music Co.; Library of Congress",
+      "source_url": "https://www.loc.gov/item/2023792766/",
+      "source_ids": [
+        "LOC2023792766"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "us_only_transcribe_original_arrangement_review",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "blues history",
+        "ragtime feel",
+        "syncopation"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "us_only_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "US historical sheet-music candidate only; Handy died 1958, other jurisdictions may differ. Only instrumental score review; no lyrics or recordings. Distribution outside cleared locales denied."
+    },
+    {
+      "id": "mertz-tarantelle",
+      "title": "Tarantelle (Barden-Klänge, Op. 13, book 6)",
+      "creator": "Johann Kaspar Mertz",
+      "edition_date": "circa 1847",
+      "edition_year_max": 1847,
+      "date_basis": "approximate",
+      "edition": "Historical Barden-Klänge print",
+      "source_url": "https://imslp.org/wiki/Tarantelle_(Mertz,_Johann_Kaspar)",
+      "source_ids": [
+        "IMSLP636857"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "advanced",
+      "skills": [
+        "fast articulation",
+        "contrasting rhythmic textures"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "giuliani-op1",
+      "title": "Studio per la chitarra, Op. 1",
+      "creator": "Mauro Giuliani",
+      "edition_date": "1813",
+      "edition_year_max": 1813,
+      "date_basis": "dated",
+      "edition": "Leipzig, A. Kühnel Bureau de Musique, plate 1052; Bavarian State Library",
+      "source_url": "https://imslp.org/wiki/Studio_per_la_chitarra,_Op.1_(Giuliani,_Mauro)",
+      "source_ids": [
+        "IMSLP533974"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "foundation–advanced",
+      "skills": [
+        "right-hand arpeggios",
+        "technical study"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Select progressively graded individual studies; avoid modern fingerings/annotated method editions."
+    },
+    {
+      "id": "carulli-op27",
+      "title": "Méthode complète, Op. 27",
+      "creator": "Ferdinando Carulli",
+      "edition_date": "circa 1831–1840",
+      "edition_year_max": 1840,
+      "date_basis": "approximate",
+      "edition": "London, Z. T. Purday; Royal College of Music Library D2650/3",
+      "source_url": "https://imslp.org/wiki/M%C3%A9thode_compl%C3%A8te,_Op.27_(Carulli,_Ferdinando)",
+      "source_ids": [
+        "IMSLP1005721"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "beginner–intermediate",
+      "skills": [
+        "first-position reading",
+        "progressive studies"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Select original historical exercises rather than republishing a modern teaching method."
+    },
+    {
+      "id": "sor-op35",
+      "title": "24 Exercices très faciles, Op. 35",
+      "creator": "Fernando Sor",
+      "edition_date": "1828",
+      "edition_year_max": 1828,
+      "date_basis": "dated",
+      "edition": "Paris, Pacini",
+      "source_url": "https://imslp.org/wiki/24_Exercices_tr%C3%A8s_faciles,_Op.35_(Sor,_Fernando)",
+      "source_ids": [
+        "IMSLP838080"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "reading",
+        "finger independence",
+        "phrasing"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Verify exact historical file and rights statement before conversion. No modern edition or recording."
+    },
+    {
+      "id": "tarrega-adelita",
+      "title": "Adelita (Mazurka)",
+      "creator": "Francisco Tárrega",
+      "edition_date": "no printed date; archive accession by 1924",
+      "edition_year_max": 1924,
+      "date_basis": "archive_bound",
+      "edition": "Valencia, Antich y Tena, plate A.y.T.361; Boije Library scan",
+      "source_url": "https://imslp.org/wiki/Adelita_(T%C3%A1rrega,_Francisco)",
+      "source_ids": [
+        "IMSLP44649"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "intermediate",
+      "skills": [
+        "mazurka pulse",
+        "changing position",
+        "phrasing"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_archive_bound_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Composition date is not an edition date; recheck physical print and the accession evidence before bundling."
+    },
+    {
+      "id": "tarrega-capricho-arabe",
+      "title": "Capricho árabe",
+      "creator": "Francisco Tárrega",
+      "edition_date": "no printed date; archive accession by 1924; alternative manuscript dated 1914-08-28",
+      "edition_year_max": 1924,
+      "date_basis": "archive_bound",
+      "edition": "Valencia, Antich y Tena, plate 357; Boije collection. Alternative G. Meier copyist, Hamburg, 28 Aug 1914",
+      "source_url": "https://imslp.org/wiki/Capricho_%C3%A1rabe_(T%C3%A1rrega,_Francisco)",
+      "source_ids": [
+        "IMSLP44647",
+        "IMSLP266946"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_review",
+      "difficulty": "advanced",
+      "skills": [
+        "position shifts",
+        "melodic phrasing",
+        "alternate tuning"
+      ],
+      "priority": "P2",
+      "rights": {
+        "screening_status": "historical_archive_bound_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Confirm exact selected edition (dated 1914 manuscript is an alternate), tuning and arrangement; do not use modern score."
+    },
+    {
+      "id": "bach-bwv996-bourree",
+      "title": "Bourrée, Suite in E minor BWV 996, movement V",
+      "creator": "Johann Sebastian Bach",
+      "edition_date": "1897",
+      "edition_year_max": 1897,
+      "date_basis": "dated",
+      "edition": "Alfred Dörffel ed., Bach-Gesellschaft vol.45.1 pp.149–155, Leipzig Breitkopf & Härtel",
+      "source_url": "https://imslp.org/wiki/Suite_in_E_minor,_BWV_996_(Bach,_Johann_Sebastian)",
+      "source_ids": [
+        "IMSLP07595"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "verify_existing_abc_against_historical_score",
+      "difficulty": "intermediate–advanced",
+      "skills": [
+        "counterpoint",
+        "independent voices",
+        "baroque dance"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Original historical lute/lute-harpsichord representation. Compare pd_bach_bourree; label any original guitar adaptation. Do not import modern protected editions."
+    },
+    {
+      "id": "bach-bwv999-prelude",
+      "title": "Prelude in C minor, BWV 999",
+      "creator": "Johann Sebastian Bach",
+      "edition_date": "1890",
+      "edition_year_max": 1890,
+      "date_basis": "dated",
+      "edition": "Ernst Naumann ed., Bach-Gesellschaft vol.36 pp.119–120, Leipzig Breitkopf & Härtel",
+      "source_url": "https://imslp.org/wiki/Prelude_in_C_minor,_BWV_999_(Bach,_Johann_Sebastian)",
+      "source_ids": [
+        "IMSLP03301"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "transcribe_original_arrangement_review",
+      "difficulty": "intermediate–advanced",
+      "skills": [
+        "arpeggiation",
+        "harmony",
+        "voice leading"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Source is in C minor. If arranged/transposed, label change and retain original."
+    },
+    {
+      "id": "beethoven-ode-to-joy",
+      "title": "Ode to Joy theme, Symphony No. 9 Op. 125 movement IV",
+      "creator": "Ludwig van Beethoven",
+      "edition_date": "1826",
+      "edition_year_max": 1826,
+      "date_basis": "dated",
+      "edition": "Mainz Schott, first edition, plate 2322",
+      "source_url": "https://imslp.org/wiki/Symphony_No.9,_Op.125_(Beethoven,_Ludwig_van)",
+      "source_ids": [
+        "IMSLP46254"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "verify_existing_abc_against_historical_score",
+      "difficulty": "beginner–foundation",
+      "skills": [
+        "familiar melody",
+        "dotted rhythm",
+        "phrase endings"
+      ],
+      "priority": "P0",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Review existing pd_ode_to_joy ABC against exact excerpt and meter; don't assume all quarters or copy modern arrangements."
+    },
+    {
+      "id": "tarrega-lagrima",
+      "title": "Lágrima",
+      "creator": "Francisco Tárrega",
+      "edition_date": "undated printing; composition 1891–1892 is not edition date",
+      "edition_year_max": null,
+      "date_basis": "unverified",
+      "edition": "Ildefonso Alier, plate 5230 A; Gaylord Music Library scan; alternate undated manuscript",
+      "source_url": "https://imslp.org/wiki/L%C3%A1grima_(T%C3%A1rrega,_Francisco)",
+      "source_ids": [
+        "IMSLP292928",
+        "IMSLP200464"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "hold_edition_date",
+      "difficulty": "intermediate",
+      "skills": [
+        "tone",
+        "legato",
+        "phrasing"
+      ],
+      "priority": "HOLD",
+      "rights": {
+        "screening_status": "hold_unverified_edition",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "https://archive.org/details/b33393382 ; archive must establish eligible edition date. No acquisition/use until cleared."
+    },
+    {
+      "id": "spanish-romance",
+      "title": "Spanish Romance / Estudio (attribution unsettled)",
+      "creator": "Often anonymous; attribution to Antonio Rubira is not settled",
+      "edition_date": "undated manuscript",
+      "edition_year_max": null,
+      "date_basis": "unverified",
+      "edition": "Undated Rubira manuscript candidate",
+      "source_url": "https://imslp.org/wiki/Estudio_(Rubira,_Antonio)",
+      "source_ids": [
+        "IMSLP668648"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "hold_edition_date",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "arpeggio",
+        "melody/bass",
+        "tone"
+      ],
+      "priority": "HOLD",
+      "rights": {
+        "screening_status": "hold_unverified_edition",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Existing pd_spanish_romance needs edition and arrangement provenance; no recognizable protected arrangement reconstructed."
+    },
+    {
+      "id": "petzold-minuet-g",
+      "title": "Minuet in G major, BWV Anh. 114",
+      "creator": "Christian Pezold (Petzold), formerly attributed to J. S. Bach",
+      "edition_date": "1894",
+      "edition_year_max": 1894,
+      "date_basis": "dated",
+      "edition": "Paul Waldersee ed., Bach-Gesellschaft vol.43.2 p.26, Leipzig Breitkopf & Härtel, plate B.W. XLIII(2)",
+      "source_url": "https://imslp.org/wiki/Minuet_in_G_major_%28Pezold%2C_Christian%29",
+      "source_ids": [
+        "IMSLP532968"
+      ],
+      "source_format": "historical_scan",
+      "ingestion_status": "verify_existing_abc_against_historical_score",
+      "difficulty": "foundation–intermediate",
+      "skills": [
+        "triple meter",
+        "phrasing",
+        "voice leading"
+      ],
+      "priority": "P1",
+      "rights": {
+        "screening_status": "historical_us_candidate",
+        "digital_encoding": "scan/edition access and territorial rights to be verified",
+        "distribution_approved": false,
+        "approved_territories": []
+      },
+      "asset": {
+        "source_sha256": null,
+        "asset_sha256": null,
+        "format": null,
+        "path": null,
+        "arrangement_credit": null,
+        "transcription_reviewer": null,
+        "rights_reviewer": null,
+        "reviewed_at": null
+      },
+      "notes": "Reconcile attribution and exact independently authored guitar arrangement for pd_minuet_in_g; modern editions on same source page excluded."
+    }
+  ],
+  "existing_bundled_audit": [
+    {
+      "id": "pd_ode_to_joy",
+      "candidate_id": "beethoven-ode-to-joy",
+      "action": "verify source excerpt, rhythm, phrasing and attribution"
+    },
+    {
+      "id": "pd_greensleeves",
+      "candidate_id": "greensleeves-ground",
+      "action": "verify exact tune variant and own guitar arrangement"
+    },
+    {
+      "id": "pd_spanish_romance",
+      "candidate_id": "spanish-romance",
+      "action": "hold until exact eligible edition and arrangement are verified"
+    },
+    {
+      "id": "pd_bach_bourree",
+      "candidate_id": "bach-bwv996-bourree",
+      "action": "verify counterpoint, meter, source key and adaptation"
+    },
+    {
+      "id": "pd_minuet_in_g",
+      "candidate_id": "petzold-minuet-g",
+      "action": "verify attribution, original meter/voices and independently authored arrangement"
+    },
+    {
+      "id": "pd_malaguena",
+      "candidate_id": null,
+      "action": "hold ambiguous title/folk provenance until an exact eligible source is established; replace with original flamenco study if necessary"
+    }
+  ],
+  "research_sources": [
+    {
+      "name": "IMSLP rights guidance",
+      "url": "https://imslp.org/wiki/IMSLP:FAQ"
+    },
+    {
+      "name": "Boije historical guitar collection",
+      "url": "https://musikochteaterbiblioteket.se/raritetssamlingen/boijes-samling/"
+    },
+    {
+      "name": "Boije reuse/credit statement",
+      "url": "https://old.capricemusic.se/musikochteaterbiblioteket/ladda-ner-noter/boijes-samling/"
+    },
+    {
+      "name": "Horetzky bibliography",
+      "url": "https://www.digitalguitararchive.com/2013/02/horetzky-works/"
+    },
+    {
+      "name": "Library of Congress rights and access (American Sheet Music After 1885)",
+      "url": "https://www.loc.gov/collections/american-sheet-music-after-1885/about-this-collection/rights-and-access/"
+    },
+    {
+      "name": "US Copyright Office, copyright duration",
+      "url": "https://www.copyright.gov/what-is-copyright/"
+    },
+    {
+      "name": "US Copyright Office, derivative works",
+      "url": "https://www.copyright.gov/circs/circ14.pdf"
+    },
+    {
+      "name": "US Copyright Office, composition versus recording",
+      "url": "https://www.copyright.gov/engage/musicians/"
+    }
+  ]
+}
