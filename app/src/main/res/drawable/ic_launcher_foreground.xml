@@ -1,0 +1,53 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized guitar pick / rosette silhouette -->
+    <path
+        android:fillColor="#D98A3C"
+        android:pathData="M54,22 C70,22 82,34 80,52 C78,68 63,84 54,87 C45,84 30,68 28,52 C26,34 38,22 54,22 Z" />
+    <!-- Inner rosewood fretboard panel -->
+    <path
+        android:fillColor="#3A2218"
+        android:pathData="M39,28 L69,28 L65,76 L43,76 Z" />
+    <!-- Brass fret wires -->
+    <path
+        android:fillColor="#F0C78A"
+        android:pathData="M39,34 L69,34 L69,36 L39,36 Z" />
+    <path
+        android:fillColor="#C99E67"
+        android:pathData="M40,47 L68,47 L68,48.6 L40,48.6 Z" />
+    <path
+        android:fillColor="#C99E67"
+        android:pathData="M41.5,60 L66.5,60 L66.5,61.6 L41.5,61.6 Z" />
+    <!-- Six guitar strings -->
+    <path
+        android:fillColor="#EEDDC6"
+        android:pathData="M43,28 L44.3,28 L46,76 L44.7,76 Z" />
+    <path
+        android:fillColor="#EEDDC6"
+        android:pathData="M47.4,28 L48.5,28 L49.6,76 L48.5,76 Z" />
+    <path
+        android:fillColor="#EEDDC6"
+        android:pathData="M51.6,28 L52.6,28 L53.1,76 L52.1,76 Z" />
+    <path
+        android:fillColor="#EEDDC6"
+        android:pathData="M55.8,28 L56.7,28 L56.6,76 L55.7,76 Z" />
+    <path
+        android:fillColor="#EEDDC6"
+        android:pathData="M59.9,28 L60.7,28 L60.1,76 L59.3,76 Z" />
+    <path
+        android:fillColor="#EEDDC6"
+        android:pathData="M63.8,28 L64.5,28 L63.5,76 L62.8,76 Z" />
+    <!-- Chord fingering dots (Root amber + chord ivory) -->
+    <path
+        android:fillColor="#FFB74D"
+        android:pathData="M48,37.5 A4,4 0 1,0 48,45.5 A4,4 0 1,0 48,37.5 Z" />
+    <path
+        android:fillColor="#FFF3E0"
+        android:pathData="M56.2,50 A3.6,3.6 0 1,0 56.2,57.2 A3.6,3.6 0 1,0 56.2,50 Z" />
+    <path
+        android:fillColor="#FFF3E0"
+        android:pathData="M60.2,63.5 A3.6,3.6 0 1,0 60.2,70.7 A3.6,3.6 0 1,0 60.2,63.5 Z" />
+</vector>
