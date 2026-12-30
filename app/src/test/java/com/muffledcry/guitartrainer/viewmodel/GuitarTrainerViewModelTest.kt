@@ -368,4 +368,47 @@ class GuitarTrainerViewModelTest {
             after.tuning.midiAt(it.stringIndex, it.fret) == it.midi
         })
     }
+
+    @Test
+    fun masteryAnswers_persistSpacedRepetitionCardsAcrossRounds() = runTest {
+        viewModel.selectDestination(AppDestination.DRILL)
+        viewModel.selectDrillSubTab(DrillSubTab.MASTERY)
+        val config = MasteryConfig(
+            tuning = GuitarTuning.STANDARD,
+            mode = MasteryMode.STAFF_TO_FRET,
+            firstFret = 0,
+            lastFret = 0,
+            stringMask = 1, // low E open (MIDI 40) only
+            questionCount = 2,
+        )
+        assertTrue(viewModel.startMastery(config))
+        assertEquals(1, viewModel.uiState.value.masteryDueCount)
+
+        // Answer correctly -> interval becomes 1 day, due count drops to 0.
+        viewModel.answerMasteryPosition(FretPosition(0, 0))
+        advanceUntilIdle()
+        val scopeKey = "STANDARD:0-0:STAFF_TO_FRET"
+        val afterCorrect = viewModel.uiState.value.spacedRepetitionCards.first { it.scopeKey == scopeKey && it.midi == 40 }
+        assertEquals(1, afterCorrect.attempts)
+        assertEquals(1, afterCorrect.correct)
+        assertEquals(1, afterCorrect.streak)
+        assertEquals(1, afterCorrect.intervalDays)
+        assertEquals(0, viewModel.uiState.value.masteryDueCount)
+
+        // Reveal on next question counts as a miss and schedules immediately due.
+        viewModel.advanceMastery()
+        viewModel.revealMastery()
+        advanceUntilIdle()
+        val afterReveal = viewModel.uiState.value.spacedRepetitionCards.first { it.scopeKey == scopeKey && it.midi == 40 }
+        assertEquals(2, afterReveal.attempts)
+        assertEquals(1, afterReveal.correct)
+        assertEquals(0, afterReveal.streak)
+        assertEquals(0, afterReveal.intervalDays)
+        assertEquals(1, viewModel.uiState.value.masteryDueCount)
+
+        // Starting a fresh round preserves the persisted card for this scope.
+        assertTrue(viewModel.startMastery(config))
+        assertEquals(1, viewModel.uiState.value.masteryDueCount)
+        assertEquals(2, viewModel.uiState.value.cardsForScope(config)[40]?.attempts)
+    }
 }

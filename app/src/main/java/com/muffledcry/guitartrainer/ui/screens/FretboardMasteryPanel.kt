@@ -96,6 +96,12 @@ fun FretboardMasteryPanel(state: GuitarTrainerUiState, viewModel: GuitarTrainerV
             Text("Practice individual sounding pitches at your own pace. Every matching location in the chosen range is valid.",
                 style = MaterialTheme.typography.bodyMedium)
             Text("${config.mode.label} · ${config.tuning.displayName} · key ${config.keySignature.displayName} · frets ${config.firstFret}–${config.lastFret}")
+            val dueCount = state.masteryDueCount
+            Text(
+                if (dueCount > 0) "$dueCount due for review in this scope" else "All caught up in this scope",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
             OutlinedButton(onClick = { setupOpen = !setupOpen }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                 Text(if (setupOpen) "Hide practice setup" else "Practice setup")
             }

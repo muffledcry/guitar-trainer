@@ -18,7 +18,10 @@ import com.muffledcry.guitartrainer.domain.FretNote
 import com.muffledcry.guitartrainer.domain.FretPosition
 import com.muffledcry.guitartrainer.domain.FretboardMastery
 import com.muffledcry.guitartrainer.domain.MasteryConfig
+import com.muffledcry.guitartrainer.domain.MasteryOutcome
 import com.muffledcry.guitartrainer.domain.MasteryRound
+import com.muffledcry.guitartrainer.domain.SpacedRepetitionCard
+import com.muffledcry.guitartrainer.domain.SpacedRepetitionScheduler
 import com.muffledcry.guitartrainer.domain.GuitarTuning
 import com.muffledcry.guitartrainer.domain.GuitaristStyleCatalog
 import com.muffledcry.guitartrainer.domain.GuitaristStyleProfile
@@ -138,6 +141,7 @@ data class GuitarTrainerUiState(
     val quizSubmitted: Boolean = false,
     val lessonProgress: Map<String, LessonProgressEntity> = emptyMap(),
     val practiceLogs: List<PracticeLogEntity> = emptyList(),
+    val spacedRepetitionCards: List<SpacedRepetitionCard> = emptyList(),
     // Sheet Music Practice
     val sheetPieces: List<SheetPiece> = PublicDomainSheetLibrary.all,
     val selectedSheetId: String = PublicDomainSheetLibrary.all.first().id,
@@ -377,6 +381,24 @@ data class GuitarTrainerUiState(
         get() = LessonCatalog.allLessons.firstOrNull { lessonProgress[it.id]?.completed != true }
 
     val activeLessonExercise get() = LessonExercises.forLesson(activeLesson, rightHandStyle)
+
+    fun cardsForScope(config: MasteryConfig): Map<Int, SpacedRepetitionCard> {
+        val scope = SpacedRepetitionScheduler.scopeKey(config)
+        return spacedRepetitionCards.asSequence()
+            .filter { it.scopeKey == scope }
+            .associateBy { it.midi }
+    }
+
+    val masteryDueCount: Int
+        get() {
+            val round = masteryRound ?: return 0
+            val nowMs = System.currentTimeMillis()
+            return SpacedRepetitionScheduler.dueCount(
+                cards = cardsForScope(round.config),
+                poolMidis = FretboardMastery.poolMidis(round.config),
+                nowMs = nowMs,
+            )
+        }
 }
 
 class GuitarTrainerViewModel(
@@ -404,6 +426,11 @@ class GuitarTrainerViewModel(
         viewModelScope.launch {
             repository.observePracticeLogs().collect { logs ->
                 _uiState.update { it.copy(practiceLogs = logs) }
+            }
+        }
+        viewModelScope.launch {
+            repository.observeSpacedRepetition().collect { cards ->
+                _uiState.update { it.copy(spacedRepetitionCards = cards) }
             }
         }
         generateNextDrill()
@@ -1310,8 +1337,9 @@ class GuitarTrainerViewModel(
     )
 
     fun startMastery(config: MasteryConfig = defaultMasteryConfig()): Boolean {
+        val scopeCards = _uiState.value.cardsForScope(config)
         val round = try {
-            FretboardMastery.start(config, random)
+            FretboardMastery.start(config, random, persistentCards = scopeCards, nowMs = System.currentTimeMillis())
         } catch (error: IllegalArgumentException) {
             _uiState.update { it.copy(statusMessage = error.message ?: "Invalid mastery scope.") }
             return false
@@ -1332,6 +1360,36 @@ class GuitarTrainerViewModel(
         val next = action(old)
         if (next === old) return
         _uiState.update { it.copy(masteryRound = next) }
+        val question = old.question
+        val feedback = next.feedback
+        if (next.answered > old.answered && question != null && feedback != null) {
+            val scopeKey = SpacedRepetitionScheduler.scopeKey(next.config)
+            val previous = _uiState.value.spacedRepetitionCards.firstOrNull {
+                it.scopeKey == scopeKey && it.midi == question.midi
+            }
+            val updatedCard = SpacedRepetitionScheduler.applyReview(
+                previous = previous,
+                scopeKey = scopeKey,
+                midi = question.midi,
+                hit = feedback.outcome == MasteryOutcome.CORRECT,
+                nowMs = System.currentTimeMillis(),
+            )
+            _uiState.update { state ->
+                val remaining = state.spacedRepetitionCards.filterNot {
+                    it.scopeKey == scopeKey && it.midi == question.midi
+                }
+                state.copy(spacedRepetitionCards = remaining + updatedCard)
+            }
+            viewModelScope.launch {
+                try {
+                    repository.upsertSpacedRepetitionCard(updatedCard)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(statusMessage = "Review scheduled locally, but spaced-repetition state could not be saved.") }
+                }
+            }
+        }
         if (!old.complete && next.complete) {
             viewModelScope.launch {
                 try {
@@ -1351,7 +1409,10 @@ class GuitarTrainerViewModel(
 
     fun advanceMastery() {
         stopPlayback()
-        updateMastery { it.advance(random) }
+        val round = _uiState.value.masteryRound ?: return
+        val scopeCards = _uiState.value.cardsForScope(round.config)
+        val nowMs = System.currentTimeMillis()
+        updateMastery { it.advance(random, persistentCards = scopeCards, nowMs = nowMs) }
     }
 
     fun hearMasteryAnswer() {

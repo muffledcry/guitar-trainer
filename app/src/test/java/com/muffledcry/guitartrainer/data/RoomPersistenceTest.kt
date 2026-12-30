@@ -2,9 +2,11 @@ package com.muffledcry.guitartrainer.data
 
 import android.app.Application
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.muffledcry.guitartrainer.domain.SpacedRepetitionCard
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -28,7 +30,11 @@ class RoomPersistenceTest {
         db = Room.inMemoryDatabaseBuilder(context, GuitarTrainerDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = RoomGuitarTrainerRepository(db.lessonProgressDao(), db.practiceLogDao())
+        repository = RoomGuitarTrainerRepository(
+            db.lessonProgressDao(),
+            db.practiceLogDao(),
+            db.spacedRepetitionDao(),
+        )
     }
 
     @After
@@ -55,5 +61,128 @@ class RoomPersistenceTest {
         assertTrue(snapshot.contains("lesson_01_open_strings"))
         val count = repository.importSnapshotJson(snapshot)
         assertEquals(1, count)
+    }
+
+    @Test
+    fun roomRepository_persistsSpacedRepetitionCardsAndSnapshot() = runTest {
+        val card = SpacedRepetitionCard(
+            scopeKey = "STANDARD:0-5:STAFF_TO_FRET",
+            midi = 45,
+            attempts = 2,
+            correct = 1,
+            streak = 1,
+            intervalDays = 1,
+            easeFactor = 2.35f,
+            lastReviewedEpochMs = 1_000L,
+            nextReviewDueEpochMs = 87_400_000L,
+        )
+        repository.upsertSpacedRepetitionCard(card)
+
+        val stored = repository.observeSpacedRepetition().first()
+        assertEquals(1, stored.size)
+        assertEquals(card.scopeKey, stored.first().scopeKey)
+        assertEquals(45, stored.first().midi)
+        assertEquals(1, stored.first().intervalDays)
+
+        val snapshot = repository.exportSnapshotJson()
+        assertTrue(snapshot.contains("STANDARD:0-5:STAFF_TO_FRET"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val freshDb = Room.inMemoryDatabaseBuilder(context, GuitarTrainerDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val freshRepo = RoomGuitarTrainerRepository(
+                freshDb.lessonProgressDao(),
+                freshDb.practiceLogDao(),
+                freshDb.spacedRepetitionDao(),
+            )
+            freshRepo.importSnapshotJson(snapshot)
+            val imported = freshRepo.observeSpacedRepetition().first()
+            assertEquals(1, imported.size)
+            assertEquals(45, imported.first().midi)
+        } finally {
+            freshDb.close()
+        }
+    }
+
+    @Test
+    fun importSnapshot_acceptsLegacyV1SnapshotWithoutSpacedRepetition() = runTest {
+        val legacyJson = """
+            {"lessons":[{"lessonId":"lesson_01_open_strings","completed":true,"bestScorePercent":90,"updatedAtEpochMs":500}],"logs":[]}
+        """.trimIndent()
+        val count = repository.importSnapshotJson(legacyJson)
+        assertEquals(1, count)
+        val progress = repository.observeLessonProgress().first()
+        assertEquals(90, progress.first().bestScorePercent)
+        assertTrue(repository.observeSpacedRepetition().first().isEmpty())
+    }
+
+    @Test
+    fun migration1To2_preservesExistingDataAndCreatesSpacedRepetitionTable() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_test_v1_to_v2.db"
+        val dbFile = context.getDatabasePath(dbName)
+        if (dbFile.exists()) dbFile.delete()
+        dbFile.parentFile?.mkdirs()
+
+        val rawDb = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        try {
+            rawDb.execSQL(
+                "CREATE TABLE IF NOT EXISTS `lesson_progress` (`lessonId` TEXT NOT NULL, `completed` INTEGER NOT NULL, `bestScorePercent` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`lessonId`))"
+            )
+            rawDb.execSQL(
+                "CREATE TABLE IF NOT EXISTS `practice_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mode` TEXT NOT NULL, `summary` TEXT NOT NULL, `scorePercent` INTEGER NOT NULL, `timestampEpochMs` INTEGER NOT NULL)"
+            )
+            rawDb.execSQL(
+                "INSERT INTO `lesson_progress` VALUES ('lesson_01_open_strings', 1, 100, 1234)"
+            )
+            rawDb.execSQL(
+                "INSERT INTO `practice_log` (`mode`, `summary`, `scorePercent`, `timestampEpochMs`) VALUES ('Drill', 'Preserved row', 95, 5678)"
+            )
+            rawDb.version = 1
+        } finally {
+            rawDb.close()
+        }
+
+        val migratedDb = Room.databaseBuilder(context, GuitarTrainerDatabase::class.java, dbName)
+            .addMigrations(GuitarTrainerDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val migratedRepo = RoomGuitarTrainerRepository(
+                migratedDb.lessonProgressDao(),
+                migratedDb.practiceLogDao(),
+                migratedDb.spacedRepetitionDao(),
+            )
+            val progress = migratedRepo.observeLessonProgress().first()
+            assertEquals(1, progress.size)
+            assertEquals(100, progress.first().bestScorePercent)
+
+            val logs = migratedRepo.observePracticeLogs().first()
+            assertEquals(1, logs.size)
+            assertEquals("Preserved row", logs.first().summary)
+
+            migratedRepo.upsertSpacedRepetitionCard(
+                SpacedRepetitionCard(
+                    scopeKey = "STANDARD:0-5:NAME_TO_FRET",
+                    midi = 40,
+                    attempts = 1,
+                    correct = 1,
+                    streak = 1,
+                    intervalDays = 1,
+                    easeFactor = 2.55f,
+                    lastReviewedEpochMs = 1_000L,
+                    nextReviewDueEpochMs = 87_400_000L,
+                )
+            )
+            val cards = migratedRepo.observeSpacedRepetition().first()
+            assertEquals(1, cards.size)
+            assertEquals(40, cards.first().midi)
+            assertEquals(1, cards.first().intervalDays)
+        } finally {
+            migratedDb.close()
+            dbFile.delete()
+        }
     }
 }
