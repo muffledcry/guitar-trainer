@@ -35,7 +35,11 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: GuitarTrainerViewModel by viewModels {
         val db = GuitarTrainerDatabase.getInstance(applicationContext)
-        val repo = RoomGuitarTrainerRepository(db.lessonProgressDao(), db.practiceLogDao())
+        val repo = RoomGuitarTrainerRepository(
+            db.lessonProgressDao(),
+            db.practiceLogDao(),
+            db.spacedRepetitionDao(),
+        )
         val practicePreferences = applicationContext.getSharedPreferences("practice_preferences", MODE_PRIVATE)
         val initialStyle = RightHandStyle.entries.firstOrNull {
             it.name == practicePreferences.getString("right_hand_style", null)

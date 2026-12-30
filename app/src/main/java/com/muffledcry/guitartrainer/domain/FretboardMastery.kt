@@ -115,10 +115,17 @@ data class MasteryRound internal constructor(
         )
     }
 
-    fun advance(random: Random = Random.Default): MasteryRound {
+    fun advance(
+        random: Random = Random.Default,
+        persistentCards: Map<Int, SpacedRepetitionCard> = emptyMap(),
+        nowMs: Long = 0L,
+    ): MasteryRound {
         if (feedback == null || finished) return this
         if (complete) return copy(question = null, feedback = null)
-        return copy(question = FretboardMastery.nextQuestion(config, question, review, random), feedback = null)
+        return copy(
+            question = FretboardMastery.nextQuestion(config, question, review, random, persistentCards, nowMs),
+            feedback = null,
+        )
     }
 }
 
@@ -132,19 +139,47 @@ object FretboardMastery {
         return if (config.mode == MasteryMode.FRET_TO_NAME) all else all.distinctBy { it.midi }
     }
 
-    fun start(config: MasteryConfig, random: Random = Random.Default): MasteryRound {
+    fun poolMidis(config: MasteryConfig): Set<Int> = pool(config).map { it.midi }.toSet()
+
+    fun start(
+        config: MasteryConfig,
+        random: Random = Random.Default,
+        persistentCards: Map<Int, SpacedRepetitionCard> = emptyMap(),
+        nowMs: Long = 0L,
+    ): MasteryRound {
         require(pool(config).isNotEmpty()) { "No notes match this scope. Widen the range or allow accidentals." }
-        return MasteryRound(config, nextQuestion(config, null, emptyMap(), random))
+        return MasteryRound(config, nextQuestion(config, null, emptyMap(), random, persistentCards, nowMs))
     }
 
     internal fun nextQuestion(
-        config: MasteryConfig, previous: MasteryQuestion?, review: Map<Int, PitchReview>, random: Random,
+        config: MasteryConfig,
+        previous: MasteryQuestion?,
+        review: Map<Int, PitchReview>,
+        random: Random,
+        persistentCards: Map<Int, SpacedRepetitionCard> = emptyMap(),
+        nowMs: Long = 0L,
     ): MasteryQuestion {
         val all = pool(config)
         val candidates = all.filter { previous == null || it.midi != previous.midi || it.position != previous.position }
             .ifEmpty { all }
         val weighted = candidates.map { q ->
-            q to if (config.adaptive) (review[q.midi] ?: PitchReview()).weight else 1
+            val weight = if (!config.adaptive) {
+                1
+            } else {
+                val localWeight = review[q.midi]?.weight ?: 0
+                val srsWeight = if (persistentCards.isNotEmpty() || nowMs > 0L) {
+                    SpacedRepetitionScheduler.selectionWeight(persistentCards[q.midi], nowMs)
+                } else {
+                    0
+                }
+                when {
+                    localWeight > 0 && srsWeight > 0 -> maxOf(localWeight, srsWeight)
+                    srsWeight > 0 -> srsWeight
+                    localWeight > 0 -> localWeight
+                    else -> PitchReview().weight
+                }
+            }
+            q to weight
         }
         var pick = random.nextInt(weighted.sumOf { it.second })
         val selected = weighted.first { (_, weight) -> (pick < weight).also { pick -= weight } }.first

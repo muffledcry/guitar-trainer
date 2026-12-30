@@ -1,23 +1,53 @@
 package com.muffledcry.guitartrainer.data
 
+import com.muffledcry.guitartrainer.domain.SpacedRepetitionCard
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 interface GuitarTrainerRepository {
     fun observeLessonProgress(): Flow<List<LessonProgressEntity>>
     fun observePracticeLogs(): Flow<List<PracticeLogEntity>>
+    fun observeSpacedRepetition(): Flow<List<SpacedRepetitionCard>> = emptyFlow()
     suspend fun recordLessonCompletion(lessonId: String, scorePercent: Int, nowMs: Long = System.currentTimeMillis())
     suspend fun recordPracticeLog(mode: String, summary: String, scorePercent: Int, nowMs: Long = System.currentTimeMillis())
+    suspend fun upsertSpacedRepetitionCard(card: SpacedRepetitionCard) {}
     suspend fun exportSnapshotJson(): String
     suspend fun importSnapshotJson(json: String): Int
 }
 
+internal fun SpacedRepetitionEntity.toDomain(): SpacedRepetitionCard = SpacedRepetitionCard(
+    scopeKey = scopeKey,
+    midi = midi,
+    attempts = attempts,
+    correct = correct,
+    streak = streak,
+    intervalDays = intervalDays,
+    easeFactor = easeFactor,
+    lastReviewedEpochMs = lastReviewedEpochMs,
+    nextReviewDueEpochMs = nextReviewDueEpochMs,
+)
+
+internal fun SpacedRepetitionCard.toEntity(): SpacedRepetitionEntity = SpacedRepetitionEntity(
+    scopeKey = scopeKey,
+    midi = midi,
+    attempts = attempts,
+    correct = correct,
+    streak = streak,
+    intervalDays = intervalDays,
+    easeFactor = easeFactor,
+    lastReviewedEpochMs = lastReviewedEpochMs,
+    nextReviewDueEpochMs = nextReviewDueEpochMs,
+)
+
 class RoomGuitarTrainerRepository(
     private val lessonDao: LessonProgressDao,
     private val practiceDao: PracticeLogDao,
+    private val spacedRepetitionDao: SpacedRepetitionDao? = null,
 ) : GuitarTrainerRepository {
 
     private val json = Json {
@@ -28,6 +58,9 @@ class RoomGuitarTrainerRepository(
     override fun observeLessonProgress(): Flow<List<LessonProgressEntity>> = lessonDao.observeAll()
 
     override fun observePracticeLogs(): Flow<List<PracticeLogEntity>> = practiceDao.observeRecent()
+
+    override fun observeSpacedRepetition(): Flow<List<SpacedRepetitionCard>> =
+        spacedRepetitionDao?.observeAll()?.map { list -> list.map { it.toDomain() } } ?: emptyFlow()
 
     override suspend fun recordLessonCompletion(lessonId: String, scorePercent: Int, nowMs: Long) {
         val existing = lessonDao.getAll().firstOrNull { it.lessonId == lessonId }
@@ -53,10 +86,15 @@ class RoomGuitarTrainerRepository(
         )
     }
 
+    override suspend fun upsertSpacedRepetitionCard(card: SpacedRepetitionCard) {
+        spacedRepetitionDao?.upsert(card.toEntity())
+    }
+
     override suspend fun exportSnapshotJson(): String {
         val snapshot = ProgressSnapshot(
             lessons = lessonDao.getAll(),
             logs = practiceDao.getRecent(),
+            spacedRepetition = spacedRepetitionDao?.getAll().orEmpty(),
         )
         return json.encodeToString(snapshot)
     }
@@ -67,6 +105,9 @@ class RoomGuitarTrainerRepository(
         if (snapshot.logs.isNotEmpty()) {
             practiceDao.insertAll(snapshot.logs.map { it.copy(id = 0) })
         }
+        if (snapshot.spacedRepetition.isNotEmpty()) {
+            spacedRepetitionDao?.upsertAll(snapshot.spacedRepetition)
+        }
         return snapshot.lessons.size
     }
 }
@@ -75,10 +116,12 @@ class RoomGuitarTrainerRepository(
 class InMemoryGuitarTrainerRepository : GuitarTrainerRepository {
     private val lessonsFlow = MutableStateFlow<List<LessonProgressEntity>>(emptyList())
     private val logsFlow = MutableStateFlow<List<PracticeLogEntity>>(emptyList())
+    private val srsFlow = MutableStateFlow<List<SpacedRepetitionCard>>(emptyList())
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun observeLessonProgress(): Flow<List<LessonProgressEntity>> = lessonsFlow.asStateFlow()
     override fun observePracticeLogs(): Flow<List<PracticeLogEntity>> = logsFlow.asStateFlow()
+    override fun observeSpacedRepetition(): Flow<List<SpacedRepetitionCard>> = srsFlow.asStateFlow()
 
     override suspend fun recordLessonCompletion(lessonId: String, scorePercent: Int, nowMs: Long) {
         val current = lessonsFlow.value.associateBy { it.lessonId }.toMutableMap()
@@ -99,14 +142,27 @@ class InMemoryGuitarTrainerRepository : GuitarTrainerRepository {
         ) + logsFlow.value
     }
 
+    override suspend fun upsertSpacedRepetitionCard(card: SpacedRepetitionCard) {
+        val map = srsFlow.value.associateBy { it.scopeKey to it.midi }.toMutableMap()
+        map[card.scopeKey to card.midi] = card
+        srsFlow.value = map.values.toList()
+    }
+
     override suspend fun exportSnapshotJson(): String {
-        return json.encodeToString(ProgressSnapshot(lessons = lessonsFlow.value, logs = logsFlow.value))
+        return json.encodeToString(
+            ProgressSnapshot(
+                lessons = lessonsFlow.value,
+                logs = logsFlow.value,
+                spacedRepetition = srsFlow.value.map { it.toEntity() },
+            )
+        )
     }
 
     override suspend fun importSnapshotJson(json: String): Int {
         val snapshot = this.json.decodeFromString<ProgressSnapshot>(json)
         lessonsFlow.value = snapshot.lessons
         logsFlow.value = snapshot.logs
+        srsFlow.value = snapshot.spacedRepetition.map { it.toDomain() }
         return snapshot.lessons.size
     }
 }

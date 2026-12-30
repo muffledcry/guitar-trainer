@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -33,10 +35,28 @@ data class PracticeLogEntity(
 )
 
 @Serializable
+@Entity(
+    tableName = "spaced_repetition",
+    primaryKeys = ["scopeKey", "midi"],
+)
+data class SpacedRepetitionEntity(
+    val scopeKey: String,
+    val midi: Int,
+    val attempts: Int,
+    val correct: Int,
+    val streak: Int,
+    val intervalDays: Int,
+    val easeFactor: Float,
+    val lastReviewedEpochMs: Long,
+    val nextReviewDueEpochMs: Long,
+)
+
+@Serializable
 data class ProgressSnapshot(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val lessons: List<LessonProgressEntity>,
     val logs: List<PracticeLogEntity>,
+    val spacedRepetition: List<SpacedRepetitionEntity> = emptyList(),
 )
 
 @Dao
@@ -69,16 +89,57 @@ interface PracticeLogDao {
     suspend fun insertAll(logs: List<PracticeLogEntity>)
 }
 
+@Dao
+interface SpacedRepetitionDao {
+    @Query("SELECT * FROM spaced_repetition")
+    fun observeAll(): Flow<List<SpacedRepetitionEntity>>
+
+    @Query("SELECT * FROM spaced_repetition")
+    suspend fun getAll(): List<SpacedRepetitionEntity>
+
+    @Query("SELECT * FROM spaced_repetition WHERE scopeKey = :scopeKey")
+    suspend fun getForScope(scopeKey: String): List<SpacedRepetitionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(card: SpacedRepetitionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(cards: List<SpacedRepetitionEntity>)
+}
+
 @Database(
-    entities = [LessonProgressEntity::class, PracticeLogEntity::class],
-    version = 1,
+    entities = [LessonProgressEntity::class, PracticeLogEntity::class, SpacedRepetitionEntity::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class GuitarTrainerDatabase : RoomDatabase() {
     abstract fun lessonProgressDao(): LessonProgressDao
     abstract fun practiceLogDao(): PracticeLogDao
+    abstract fun spacedRepetitionDao(): SpacedRepetitionDao
 
     companion object {
+        /** Non-destructive v1 -> v2 migration adding persistent spaced repetition table. */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `spaced_repetition` (
+                        `scopeKey` TEXT NOT NULL,
+                        `midi` INTEGER NOT NULL,
+                        `attempts` INTEGER NOT NULL,
+                        `correct` INTEGER NOT NULL,
+                        `streak` INTEGER NOT NULL,
+                        `intervalDays` INTEGER NOT NULL,
+                        `easeFactor` REAL NOT NULL,
+                        `lastReviewedEpochMs` INTEGER NOT NULL,
+                        `nextReviewDueEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`scopeKey`, `midi`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: GuitarTrainerDatabase? = null
 
@@ -88,7 +149,10 @@ abstract class GuitarTrainerDatabase : RoomDatabase() {
                     context.applicationContext,
                     GuitarTrainerDatabase::class.java,
                     "guitar_trainer.db",
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

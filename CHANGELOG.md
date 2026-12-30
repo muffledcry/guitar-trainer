@@ -9,7 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 Tracking under **Milestone 3** (`v1.3.0 — Spaced Repetition, Hardening & Docs`, umbrella issue [#4](https://github.com/muffledcry/guitar-trainer/issues/4)):
 
 - Repository documentation (`CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md`) — [#9](https://github.com/muffledcry/guitar-trainer/issues/9)
-- Persistent spaced repetition by tuning, range, and mode — [#10](https://github.com/muffledcry/guitar-trainer/issues/10)
+### Added
+- **Persistent spaced repetition for Fretboard Mastery** — [#10](https://github.com/muffledcry/guitar-trainer/issues/10): SM-2 style per-pitch review scheduling persisted in Room (`spaced_repetition` table via non-destructive `MIGRATION_1_2`), keyed by tuning, fret range, and mastery mode, with active-scope due counts shown in `FretboardMasteryPanel` and legacy v1 JSON snapshot compatibility.
+
+### Planned
 - Transactional JSON progress import merge and deduplication — [#11](https://github.com/muffledcry/guitar-trainer/issues/11)
 - Remaining lint warnings and `MainActivity` / `PracticeSheetPrinter` / accessibility tests — [#12](https://github.com/muffledcry/guitar-trainer/issues/12)
 - Standalone rhythm and metronome drill — [#13](https://github.com/muffledcry/guitar-trainer/issues/13)
