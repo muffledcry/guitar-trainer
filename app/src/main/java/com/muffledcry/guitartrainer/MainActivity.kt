@@ -20,6 +20,7 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.muffledcry.guitartrainer.audio.AndroidGuitarAudioPlayer
 import com.muffledcry.guitartrainer.data.GuitarTrainerDatabase
+import com.muffledcry.guitartrainer.data.ProgressSnapshotMerger
 import com.muffledcry.guitartrainer.data.RoomGuitarTrainerRepository
 import com.muffledcry.guitartrainer.domain.RightHandStyle
 import com.muffledcry.guitartrainer.ui.components.PracticeSheetPrinter
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
             db.lessonProgressDao(),
             db.practiceLogDao(),
             db.spacedRepetitionDao(),
+            database = db,
         )
         val practicePreferences = applicationContext.getSharedPreferences("practice_preferences", MODE_PRIVATE)
         val initialStyle = RightHandStyle.entries.firstOrNull {
@@ -71,11 +73,30 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            val json = withContext(Dispatchers.IO) {
-                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }
-            if (!json.isNullOrBlank()) {
-                viewModel.importProgressJson(json)
+            try {
+                val json = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        val limit = ProgressSnapshotMerger.MAX_SNAPSHOT_BYTES
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            require(bytes.size() + count <= limit) { "Backup file exceeds the 2 MiB import limit." }
+                            bytes.write(buffer, 0, count)
+                        }
+                        bytes.toByteArray().toString(Charsets.UTF_8)
+                    }
+                }
+                if (!json.isNullOrBlank()) {
+                    viewModel.importProgressJson(json)
+                } else {
+                    viewModel.reportSheetImportError("Backup file was empty.")
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                viewModel.reportSheetImportError(error.message ?: "Backup could not be read.")
             }
         }
     }

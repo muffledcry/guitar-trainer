@@ -96,6 +96,18 @@ class SheetPolyphonyTest {
         }
     }
 
+    @Test fun sheetImporterRejectsOversizedInputAndStripsBom() {
+        val withBom = "\uFEFFT:BOM Study\nM:4/4\nL:1/4\nK:C\nC D E F |"
+        val parsed = SheetMusicImporter.parseAuto(withBom, "bom.abc")
+        assertEquals("BOM Study", parsed.title)
+        assertEquals(4, parsed.notes.size)
+
+        val oversized = "C ".repeat(1_050_000)
+        assertThrows(IllegalArgumentException::class.java) {
+            SheetMusicImporter.parseAuto(oversized, "huge.abc")
+        }
+    }
+
     @Test fun tuningRemapsPositionsWithoutTransposingUnplayablePitches() {
         val abc = "T:Test\nL:1/4\nK:C\n[D, A, D]2 | C,,2 |"
         val standard = AbcNotationParser.parse(abc)

@@ -82,6 +82,9 @@ interface PracticeLogDao {
     @Query("SELECT * FROM practice_log ORDER BY timestampEpochMs DESC LIMIT 50")
     suspend fun getRecent(): List<PracticeLogEntity>
 
+    @Query("SELECT * FROM practice_log ORDER BY timestampEpochMs DESC")
+    suspend fun getAll(): List<PracticeLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(log: PracticeLogEntity)
 
