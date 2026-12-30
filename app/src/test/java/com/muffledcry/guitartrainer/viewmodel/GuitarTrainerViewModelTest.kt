@@ -514,6 +514,28 @@ class GuitarTrainerViewModelTest {
         assertEquals(1, vm.uiState.value.rhythmOnBeatCount)
         assertTrue(vm.uiState.value.rhythmTapFeedback!!.contains("On pulse (+10 ms"))
 
+        // Advance cleanly to beat 4 of Measure 2 (step 7, t = 4.500s) — immediately before Measure 3 downbeat.
+        fakeNowNanos = 4_500_000_000L
+        testScheduler.advanceTimeBy(500L)
+        testScheduler.runCurrent()
+        assertEquals(3, vm.uiState.value.rhythmCurrentStep) // beat 4
+        assertEquals(1, vm.uiState.value.rhythmMeasuresCompleted) // still Measure 2
+
+        // Stall immediately before Measure 3 downbeat (step 8 at t = 5.000s), jumping past its window to t = 5.550s.
+        // Expected: step 8 (M3 downbeat) and expired step 9 are skipped; next live tick is step 10 (M3 beat 3, t = 6.000s).
+        fakeNowNanos = 5_550_000_000L
+        testScheduler.advanceTimeBy(500L)
+        testScheduler.runCurrent()
+        assertEquals(3, fakeAudio.playedClicks.size) // no stale downbeat emitted
+
+        fakeNowNanos = 6_000_000_000L
+        testScheduler.advanceTimeBy(450L)
+        testScheduler.runCurrent()
+        assertEquals(2, vm.uiState.value.rhythmCurrentStep) // beat 3 (normalized step 2)
+        assertEquals(2, vm.uiState.value.rhythmMeasuresCompleted) // step 10 / 4 == 2 (Measure 3)
+        assertEquals(4, fakeAudio.playedClicks.size)
+        assertEquals(false to true, fakeAudio.playedClicks.last())
+
         vm.stopPlayback()
     }
 }
