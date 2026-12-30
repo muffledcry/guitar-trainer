@@ -1,5 +1,7 @@
 package com.muffledcry.guitartrainer.data
 
+import com.muffledcry.guitartrainer.domain.SpacedRepetitionScheduler
+
 data class SnapshotImportSummary(
     val lessonsAdded: Int,
     val lessonsUpdated: Int,
@@ -84,16 +86,35 @@ object ProgressSnapshotMerger {
             }
         }
         snapshot.spacedRepetition.forEach { card ->
-            require(card.scopeKey.isNotBlank()) { "Backup contains a review card with an empty scope key." }
-            require(card.midi in 0..127) { "Invalid MIDI pitch ${card.midi} in review card." }
-            require(card.attempts >= 0 && card.correct in 0..card.attempts) {
-                "Invalid attempt counts for review card '${card.scopeKey}:${card.midi}'."
+            require(SpacedRepetitionScheduler.isValidScopeKey(card.scopeKey)) {
+                "Invalid review card scope key '${card.scopeKey}'."
             }
-            require(card.easeFactor.isFinite() && card.easeFactor in 1.0f..4.0f) {
+            require(card.midi in 0..127) { "Invalid MIDI pitch ${card.midi} in review card." }
+            require(card.attempts in 0..SpacedRepetitionScheduler.MAX_REASONABLE_ATTEMPTS) {
+                "Invalid attempt count ${card.attempts} for review card '${card.scopeKey}:${card.midi}'."
+            }
+            require(card.correct in 0..card.attempts) {
+                "Invalid correct count ${card.correct} for review card '${card.scopeKey}:${card.midi}'."
+            }
+            require(card.streak in 0..card.correct && card.streak <= SpacedRepetitionScheduler.MAX_REASONABLE_STREAK) {
+                "Invalid streak ${card.streak} for review card '${card.scopeKey}:${card.midi}'."
+            }
+            require(card.intervalDays in 0..SpacedRepetitionScheduler.MAX_INTERVAL_DAYS) {
+                "Invalid interval ${card.intervalDays} days for review card '${card.scopeKey}:${card.midi}'."
+            }
+            require(
+                card.easeFactor.isFinite() &&
+                    card.easeFactor in SpacedRepetitionScheduler.MIN_EASE..SpacedRepetitionScheduler.MAX_EASE
+            ) {
                 "Invalid ease factor ${card.easeFactor} for review card '${card.scopeKey}:${card.midi}'."
             }
-            require(card.lastReviewedEpochMs >= 0L && card.nextReviewDueEpochMs >= 0L) {
-                "Invalid timestamps for review card '${card.scopeKey}:${card.midi}'."
+            require(card.lastReviewedEpochMs >= 0L && card.nextReviewDueEpochMs >= card.lastReviewedEpochMs) {
+                "Invalid review timestamps for review card '${card.scopeKey}:${card.midi}'."
+            }
+            if (card.attempts == 0) {
+                require(card.streak == 0 && card.intervalDays == 0) {
+                    "Unreviewed card '${card.scopeKey}:${card.midi}' cannot have streak or interval."
+                }
             }
         }
     }

@@ -38,15 +38,18 @@ import com.muffledcry.guitartrainer.domain.PositionZone
 import com.muffledcry.guitartrainer.domain.ProgressionCatalog
 import com.muffledcry.guitartrainer.domain.PublicDomainSheetLibrary
 import com.muffledcry.guitartrainer.domain.ResolvedProgression
+import com.muffledcry.guitartrainer.domain.RhythmClock
 import com.muffledcry.guitartrainer.domain.RhythmSubdivision
 import com.muffledcry.guitartrainer.domain.RhythmTrainer
 import com.muffledcry.guitartrainer.domain.ScaleCatalog
 import com.muffledcry.guitartrainer.domain.ScalePosition
 import com.muffledcry.guitartrainer.domain.ScaleType
+import com.muffledcry.guitartrainer.domain.SevenEightGrouping
 import com.muffledcry.guitartrainer.domain.SheetMusicImporter
 import com.muffledcry.guitartrainer.domain.SheetPiece
 import com.muffledcry.guitartrainer.domain.StaffMapper
 import com.muffledcry.guitartrainer.domain.StaffNote
+import com.muffledcry.guitartrainer.domain.TempoUnit
 import com.muffledcry.guitartrainer.domain.TimeSignature
 import com.muffledcry.guitartrainer.domain.WorkbenchMode
 import kotlinx.coroutines.Job
@@ -172,8 +175,10 @@ data class GuitarTrainerUiState(
     val earTotalCount: Int = 0,
     // Rhythm & Metronome Drill
     val rhythmBpm: Int = 92,
+    val rhythmTempoUnit: TempoUnit = TempoUnit.QUARTER,
     val rhythmTimeSignature: TimeSignature = TimeSignature.FOUR_FOUR,
-    val rhythmSubdivision: RhythmSubdivision = RhythmSubdivision.QUARTER,
+    val rhythmSevenEightGrouping: SevenEightGrouping = SevenEightGrouping.TWO_TWO_THREE,
+    val rhythmSubdivision: RhythmSubdivision = RhythmSubdivision.PULSE,
     val rhythmAccentDownbeat: Boolean = true,
     val isPlayingRhythm: Boolean = false,
     val rhythmCurrentStep: Int = 0,
@@ -424,6 +429,7 @@ class GuitarTrainerViewModel(
     private val random: Random = Random.Default,
     initialRightHandStyle: RightHandStyle = RightHandStyle.PICK,
     private val persistRightHandStyle: (RightHandStyle) -> Unit = {},
+    private val rhythmClock: RhythmClock = RhythmClock { System.nanoTime() },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GuitarTrainerUiState(rightHandStyle = initialRightHandStyle))
@@ -435,7 +441,8 @@ class GuitarTrainerViewModel(
     private var rhythmJob: Job? = null
     private var lessonPlaybackGeneration = 0L
     private val rhythmTapTimesMs = mutableListOf<Long>()
-    private var lastRhythmBeatEpochMs = 0L
+    private var rhythmSessionId = 0L
+    private var lastRhythmPulseNanos = -1L
 
     init {
         viewModelScope.launch {
@@ -983,6 +990,8 @@ class GuitarTrainerViewModel(
 
     fun stopPlayback() {
         lessonPlaybackGeneration++
+        rhythmSessionId++
+        lastRhythmPulseNanos = -1L
         progressionJob?.cancel()
         progressionJob = null
         sheetPlaybackJob?.cancel()
@@ -1004,26 +1013,44 @@ class GuitarTrainerViewModel(
 
     // --- Rhythm & Metronome Drill ---
 
+    private fun applyRhythmConfigChange(update: (GuitarTrainerUiState) -> GuitarTrainerUiState) {
+        val wasRunning = _uiState.value.isPlayingRhythm
+        if (wasRunning) {
+            stopPlayback()
+        }
+        _uiState.update { state ->
+            val updated = update(state)
+            updated.copy(rhythmCurrentStep = 0, rhythmMeasuresCompleted = 0)
+        }
+        if (wasRunning) {
+            startRhythmSession()
+        }
+    }
+
     fun selectRhythmBpm(bpm: Int) {
-        _uiState.update { it.copy(rhythmBpm = RhythmTrainer.clampBpm(bpm)) }
+        applyRhythmConfigChange { it.copy(rhythmBpm = RhythmTrainer.clampBpm(bpm)) }
+    }
+
+    fun selectRhythmTempoUnit(tempoUnit: TempoUnit) {
+        applyRhythmConfigChange { state ->
+            val allowed = if (state.rhythmTimeSignature.isCompound) tempoUnit else TempoUnit.QUARTER
+            state.copy(rhythmTempoUnit = allowed)
+        }
     }
 
     fun selectRhythmTimeSignature(timeSignature: TimeSignature) {
-        _uiState.update {
-            it.copy(
-                rhythmTimeSignature = timeSignature,
-                rhythmCurrentStep = 0,
-            )
+        applyRhythmConfigChange { state ->
+            val nextUnit = if (timeSignature.isCompound) state.rhythmTempoUnit else TempoUnit.QUARTER
+            state.copy(rhythmTimeSignature = timeSignature, rhythmTempoUnit = nextUnit)
         }
     }
 
+    fun selectRhythmSevenEightGrouping(grouping: SevenEightGrouping) {
+        applyRhythmConfigChange { it.copy(rhythmSevenEightGrouping = grouping) }
+    }
+
     fun selectRhythmSubdivision(subdivision: RhythmSubdivision) {
-        _uiState.update {
-            it.copy(
-                rhythmSubdivision = subdivision,
-                rhythmCurrentStep = 0,
-            )
-        }
+        applyRhythmConfigChange { it.copy(rhythmSubdivision = subdivision) }
     }
 
     fun toggleRhythmAccentDownbeat() {
@@ -1036,27 +1063,57 @@ class GuitarTrainerViewModel(
             return
         }
         stopPlayback()
-        _uiState.update { it.copy(isPlayingRhythm = true, rhythmCurrentStep = 0) }
+        startRhythmSession()
+    }
+
+    private fun startRhythmSession() {
+        val sessionId = ++rhythmSessionId
+        lastRhythmPulseNanos = -1L
+        val config = _uiState.value
+        val timeSignature = config.rhythmTimeSignature
+        val subdivision = config.rhythmSubdivision
+        val tempoUnit = config.rhythmTempoUnit
+        val bpm = config.rhythmBpm
+        val grouping = config.rhythmSevenEightGrouping
+        val totalSteps = RhythmTrainer.totalStepsPerMeasure(timeSignature, subdivision)
+        val stepNanos = RhythmTrainer.stepIntervalNanos(bpm, timeSignature, subdivision, tempoUnit)
+        val groupAccents = RhythmTrainer.groupAccentUnits(timeSignature, grouping)
+
+        _uiState.update {
+            it.copy(
+                isPlayingRhythm = true,
+                rhythmCurrentStep = 0,
+                rhythmMeasuresCompleted = 0,
+            )
+        }
         rhythmJob = viewModelScope.launch {
             var step = 0
-            while (isActive && _uiState.value.isPlayingRhythm) {
-                val state = _uiState.value
-                val totalSteps = RhythmTrainer.totalStepsPerMeasure(state.rhythmTimeSignature, state.rhythmSubdivision)
+            var nextDeadlineNanos = rhythmClock.nowNanos()
+            while (isActive && sessionId == rhythmSessionId && _uiState.value.isPlayingRhythm) {
+                val nowNanos = rhythmClock.nowNanos()
                 val normalized = if (totalSteps > 0) step % totalSteps else 0
-                val isDown = RhythmTrainer.isDownbeat(normalized, state.rhythmTimeSignature, state.rhythmSubdivision)
-                val isBeat = RhythmTrainer.isQuarterBeat(normalized, state.rhythmSubdivision)
-                if (isBeat) {
-                    lastRhythmBeatEpochMs = System.currentTimeMillis()
+                val isDown = RhythmTrainer.isDownbeat(normalized, timeSignature, subdivision)
+                val isPulse = RhythmTrainer.isUnitPulse(normalized, subdivision)
+                val unitNumber = RhythmTrainer.currentUnitNumber(normalized, timeSignature, subdivision)
+                val isGroupAccent = isPulse && unitNumber in groupAccents
+                val accentDown = _uiState.value.rhythmAccentDownbeat
+
+                if (isPulse) {
+                    lastRhythmPulseNanos = nextDeadlineNanos
                 }
                 _uiState.update { current ->
                     val nextMeasures = if (step > 0 && isDown) current.rhythmMeasuresCompleted + 1 else current.rhythmMeasuresCompleted
                     current.copy(rhythmCurrentStep = normalized, rhythmMeasuresCompleted = nextMeasures)
                 }
-                if (state.audioEnabled) {
-                    val midi = RhythmTrainer.clickMidi(isDown, isBeat, state.rhythmAccentDownbeat)
-                    audioPlayer.pluckNote(midi)
+                if (_uiState.value.audioEnabled) {
+                    val accent = (isDown && accentDown) || (isGroupAccent && !isDown && accentDown)
+                    audioPlayer.playMetronomeClick(accent = accent, isBeat = isPulse)
                 }
-                delay(RhythmTrainer.stepIntervalMs(state.rhythmBpm, state.rhythmSubdivision))
+
+                // Advance along absolute monotonic deadline without accumulating drift or bursting.
+                nextDeadlineNanos = RhythmTrainer.advanceDeadlineNanos(nextDeadlineNanos, nowNanos, stepNanos)
+                val waitMs = ((nextDeadlineNanos - rhythmClock.nowNanos()) / RhythmTrainer.NANOS_PER_MS).coerceAtLeast(1L)
+                delay(waitMs)
                 step++
             }
         }
@@ -1072,9 +1129,9 @@ class GuitarTrainerViewModel(
         }
         val result = RhythmTrainer.evaluateTapTempo(rhythmTapTimesMs)
         if (result != null) {
+            selectRhythmBpm(result.bpm)
             _uiState.update {
                 it.copy(
-                    rhythmBpm = result.bpm,
                     rhythmTapFeedback = "Tap tempo set to ${result.bpm} BPM (${result.intervalCount} intervals)",
                 )
             }
@@ -1083,13 +1140,22 @@ class GuitarTrainerViewModel(
         }
     }
 
-    fun tapRhythmBeat(nowMs: Long = System.currentTimeMillis()) {
+    fun tapRhythmBeat(nowNanos: Long = rhythmClock.nowNanos()) {
         val state = _uiState.value
-        val beatMs = RhythmTrainer.beatIntervalMs(state.rhythmBpm)
-        val anchor = if (lastRhythmBeatEpochMs > 0L) lastRhythmBeatEpochMs else nowMs
-        val offset = RhythmTrainer.measureBeatTimingOffset(nowMs, anchor, beatMs)
-        val onBeat = RhythmTrainer.isOnBeat(offset)
-        val label = RhythmTrainer.timingOffsetLabel(offset)
+        if (!state.isPlayingRhythm || lastRhythmPulseNanos <= 0L) {
+            _uiState.update {
+                it.copy(rhythmTapFeedback = "Start the metronome first to score taps against the scheduled pulse.")
+            }
+            return
+        }
+        val pulseNanos = RhythmTrainer.unitIntervalNanos(
+            bpm = state.rhythmBpm,
+            timeSignature = state.rhythmTimeSignature,
+            tempoUnit = state.rhythmTempoUnit,
+        )
+        val offsetMs = RhythmTrainer.measurePulseTimingOffsetMs(nowNanos, lastRhythmPulseNanos, pulseNanos)
+        val onBeat = RhythmTrainer.isOnBeat(offsetMs)
+        val label = RhythmTrainer.timingOffsetLabel(offsetMs)
         _uiState.update {
             it.copy(
                 rhythmTapCount = it.rhythmTapCount + 1,
@@ -1100,8 +1166,10 @@ class GuitarTrainerViewModel(
     }
 
     fun resetRhythmDrill() {
+        val wasRunning = _uiState.value.isPlayingRhythm
+        stopPlayback()
         rhythmTapTimesMs.clear()
-        lastRhythmBeatEpochMs = 0L
+        lastRhythmPulseNanos = -1L
         _uiState.update {
             it.copy(
                 rhythmCurrentStep = 0,
@@ -1110,6 +1178,9 @@ class GuitarTrainerViewModel(
                 rhythmOnBeatCount = 0,
                 rhythmTapCount = 0,
             )
+        }
+        if (wasRunning) {
+            startRhythmSession()
         }
     }
 

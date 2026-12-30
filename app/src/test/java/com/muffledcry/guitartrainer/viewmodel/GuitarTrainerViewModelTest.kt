@@ -419,12 +419,19 @@ class GuitarTrainerViewModelTest {
         assertTrue(viewModel.uiState.value.activeFretboardNotes.isEmpty())
         assertTrue(viewModel.uiState.value.activeStaffNotes.isEmpty())
 
+        // Tapping beat when stopped must NOT award a fake 0 ms score (GT-M3-03)
+        viewModel.tapRhythmBeat(nowNanos = 1_000_000_000L)
+        assertEquals(0, viewModel.uiState.value.rhythmTapCount)
+        assertTrue(viewModel.uiState.value.rhythmTapFeedback!!.contains("Start the metronome first"))
+
         viewModel.selectRhythmBpm(120)
-        viewModel.selectRhythmTimeSignature(com.muffledcry.guitartrainer.domain.TimeSignature.THREE_FOUR)
-        viewModel.selectRhythmSubdivision(com.muffledcry.guitartrainer.domain.RhythmSubdivision.EIGHTH)
+        viewModel.selectRhythmTimeSignature(com.muffledcry.guitartrainer.domain.TimeSignature.SEVEN_EIGHT)
+        viewModel.selectRhythmSevenEightGrouping(com.muffledcry.guitartrainer.domain.SevenEightGrouping.TWO_THREE_TWO)
+        viewModel.selectRhythmSubdivision(com.muffledcry.guitartrainer.domain.RhythmSubdivision.TWO)
         assertEquals(120, viewModel.uiState.value.rhythmBpm)
-        assertEquals(com.muffledcry.guitartrainer.domain.TimeSignature.THREE_FOUR, viewModel.uiState.value.rhythmTimeSignature)
-        assertEquals(com.muffledcry.guitartrainer.domain.RhythmSubdivision.EIGHTH, viewModel.uiState.value.rhythmSubdivision)
+        assertEquals(com.muffledcry.guitartrainer.domain.TimeSignature.SEVEN_EIGHT, viewModel.uiState.value.rhythmTimeSignature)
+        assertEquals(com.muffledcry.guitartrainer.domain.SevenEightGrouping.TWO_THREE_TWO, viewModel.uiState.value.rhythmSevenEightGrouping)
+        assertEquals(com.muffledcry.guitartrainer.domain.RhythmSubdivision.TWO, viewModel.uiState.value.rhythmSubdivision)
 
         viewModel.tapRhythmTempo(nowMs = 1000L)
         viewModel.tapRhythmTempo(nowMs = 1600L)
@@ -433,6 +440,17 @@ class GuitarTrainerViewModelTest {
 
         viewModel.toggleRhythmPlayback()
         assertTrue(viewModel.uiState.value.isPlayingRhythm)
+        // Advance past the first tick and confirm dedicated click sink is used (not 750ms guitar plucks).
+        testScheduler.runCurrent()
+        assertTrue(audioPlayer.playedClicks.isNotEmpty())
+        assertTrue(audioPlayer.playedNotes.isEmpty())
+
+        // Live meter change resets to downbeat cleanly while keeping playback active.
+        viewModel.selectRhythmTimeSignature(com.muffledcry.guitartrainer.domain.TimeSignature.SIX_EIGHT)
+        assertEquals(0, viewModel.uiState.value.rhythmCurrentStep)
+        assertEquals(0, viewModel.uiState.value.rhythmMeasuresCompleted)
+        assertTrue(viewModel.uiState.value.isPlayingRhythm)
+
         viewModel.stopPlayback()
         assertEquals(false, viewModel.uiState.value.isPlayingRhythm)
         viewModel.resetRhythmDrill()

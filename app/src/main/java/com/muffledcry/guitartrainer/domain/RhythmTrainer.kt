@@ -4,19 +4,46 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-enum class TimeSignature(val label: String, val beatsPerMeasure: Int) {
-    FOUR_FOUR("4/4", 4),
-    THREE_FOUR("3/4", 3),
-    SIX_EIGHT("6/8", 6),
-    FIVE_FOUR("5/4", 5),
-    SEVEN_EIGHT("7/8", 7),
+fun interface RhythmClock {
+    fun nowNanos(): Long
 }
 
-enum class RhythmSubdivision(val label: String, val stepsPerBeat: Int) {
-    QUARTER("Quarter", 1),
-    EIGHTH("8th", 2),
-    TRIPLET("Triplet", 3),
-    SIXTEENTH("16th", 4),
+enum class TempoUnit(val label: String, val symbol: String, val quarterMultiplier: Double) {
+    QUARTER("Quarter", "♩", 1.0),
+    DOTTED_QUARTER("Dotted quarter", "♩.", 1.5),
+}
+
+enum class SevenEightGrouping(val label: String, val groups: List<Int>) {
+    TWO_TWO_THREE("2+2+3", listOf(2, 2, 3)),
+    TWO_THREE_TWO("2+3+2", listOf(2, 3, 2)),
+    THREE_TWO_TWO("3+2+2", listOf(3, 2, 2)),
+}
+
+enum class TimeSignature(
+    val label: String,
+    val beatsPerMeasure: Int,
+    val denominator: Int,
+    val defaultGrouping: List<Int>,
+) {
+    FOUR_FOUR("4/4", 4, 4, listOf(4)),
+    THREE_FOUR("3/4", 3, 4, listOf(3)),
+    FIVE_FOUR("5/4", 5, 4, listOf(3, 2)),
+    SIX_EIGHT("6/8", 6, 8, listOf(3, 3)),
+    SEVEN_EIGHT("7/8", 7, 8, listOf(2, 2, 3)),
+    ;
+
+    val isCompound: Boolean get() = this == SIX_EIGHT
+    val unitName: String get() = if (denominator == 8) "eighth" else "quarter"
+
+    fun groupingFor(sevenEightGrouping: SevenEightGrouping): List<Int> =
+        if (this == SEVEN_EIGHT) sevenEightGrouping.groups else defaultGrouping
+}
+
+enum class RhythmSubdivision(val label: String, val stepsPerUnit: Int) {
+    PULSE("Pulse", 1),
+    TWO("×2", 2),
+    THREE("×3", 3),
+    FOUR("×4", 4),
 }
 
 data class TapTempoResult(
@@ -25,46 +52,93 @@ data class TapTempoResult(
 )
 
 /**
- * Pure Kotlin metronome and rhythm-drill calculations.
- * Uses Karplus-Strong compatible MIDI pitches for warm acoustic clicks.
+ * Pure Kotlin monotonic metronome and rhythm-drill engine.
+ * Models written meter denominators, compound 6/8 grouping, odd 7/8 groupings, and absolute nanosecond deadlines.
  */
 object RhythmTrainer {
     const val MIN_BPM: Int = 40
     const val MAX_BPM: Int = 220
+    const val NANOS_PER_MS: Long = 1_000_000L
     const val ON_BEAT_TOLERANCE_MS: Long = 35L
     const val MAX_TAP_GAP_MS: Long = 3_000L
     const val MAX_RETAINED_TAPS: Int = 8
 
     fun clampBpm(bpm: Int): Int = bpm.coerceIn(MIN_BPM, MAX_BPM)
 
-    fun beatIntervalMs(bpm: Int): Long =
-        (60_000.0 / clampBpm(bpm)).roundToLong().coerceAtLeast(1L)
+    /** Effective quarter-note BPM accounting for the selected tempo unit (e.g., dotted quarter = 120 -> quarter = 180). */
+    fun effectiveQuarterBpm(bpm: Int, tempoUnit: TempoUnit): Double =
+        clampBpm(bpm) * tempoUnit.quarterMultiplier
 
-    fun stepIntervalMs(bpm: Int, subdivision: RhythmSubdivision): Long =
-        (60_000.0 / (clampBpm(bpm) * subdivision.stepsPerBeat)).roundToLong().coerceAtLeast(1L)
+    /** Duration of one written meter denominator unit (quarter for /4, eighth for /8) in nanoseconds. */
+    fun unitIntervalNanos(
+        bpm: Int,
+        timeSignature: TimeSignature,
+        tempoUnit: TempoUnit = TempoUnit.QUARTER,
+    ): Long {
+        val quarterBpm = effectiveQuarterBpm(bpm, tempoUnit)
+        val unitScale = 4.0 / timeSignature.denominator.toDouble()
+        return ((60_000_000_000.0 / quarterBpm) * unitScale).roundToLong().coerceAtLeast(NANOS_PER_MS)
+    }
+
+    /** Duration of one subdivision step in nanoseconds. */
+    fun stepIntervalNanos(
+        bpm: Int,
+        timeSignature: TimeSignature,
+        subdivision: RhythmSubdivision,
+        tempoUnit: TempoUnit = TempoUnit.QUARTER,
+    ): Long = (unitIntervalNanos(bpm, timeSignature, tempoUnit) / subdivision.stepsPerUnit)
+        .coerceAtLeast(NANOS_PER_MS)
+
+    /** Exact measure duration in milliseconds for the written meter and tempo unit. */
+    fun measureDurationMs(
+        bpm: Int,
+        timeSignature: TimeSignature,
+        tempoUnit: TempoUnit = TempoUnit.QUARTER,
+    ): Long = ((unitIntervalNanos(bpm, timeSignature, tempoUnit) * timeSignature.beatsPerMeasure) / NANOS_PER_MS)
 
     fun totalStepsPerMeasure(timeSignature: TimeSignature, subdivision: RhythmSubdivision): Int =
-        timeSignature.beatsPerMeasure * subdivision.stepsPerBeat
+        timeSignature.beatsPerMeasure * subdivision.stepsPerUnit
 
     fun isDownbeat(stepIndex: Int, timeSignature: TimeSignature, subdivision: RhythmSubdivision): Boolean {
         val total = totalStepsPerMeasure(timeSignature, subdivision)
         return total > 0 && (stepIndex % total) == 0
     }
 
-    fun isQuarterBeat(stepIndex: Int, subdivision: RhythmSubdivision): Boolean =
-        (stepIndex % subdivision.stepsPerBeat) == 0
+    fun isUnitPulse(stepIndex: Int, subdivision: RhythmSubdivision): Boolean =
+        (stepIndex % subdivision.stepsPerUnit) == 0
 
-    fun currentBeatNumber(stepIndex: Int, timeSignature: TimeSignature, subdivision: RhythmSubdivision): Int {
+    /** 1-based written unit index inside the measure (e.g., 1..6 for 6/8, 1..7 for 7/8). */
+    fun currentUnitNumber(stepIndex: Int, timeSignature: TimeSignature, subdivision: RhythmSubdivision): Int {
         val total = totalStepsPerMeasure(timeSignature, subdivision)
-        val normalized = if (total > 0) stepIndex % total else 0
-        return (normalized / subdivision.stepsPerBeat) + 1
+        val normalized = if (total > 0) ((stepIndex % total) + total) % total else 0
+        return (normalized / subdivision.stepsPerUnit) + 1
     }
 
-    /** Acoustic click pitches for downbeat accent, main beat, and subdivision tick. */
-    fun clickMidi(isDownbeat: Boolean, isBeat: Boolean, accentDownbeat: Boolean = true): Int = when {
-        isDownbeat && accentDownbeat -> 76 // E5
-        isBeat -> 69 // A4
-        else -> 64 // E4
+    /** Returns the 1-based indices that begin a rhythmic group (e.g., [1, 4] for 6/8, [1, 3, 5] for 7/8 2+2+3). */
+    fun groupAccentUnits(
+        timeSignature: TimeSignature,
+        sevenEightGrouping: SevenEightGrouping = SevenEightGrouping.TWO_TWO_THREE,
+    ): Set<Int> {
+        val result = linkedSetOf<Int>()
+        var cursor = 1
+        for (size in timeSignature.groupingFor(sevenEightGrouping)) {
+            result.add(cursor)
+            cursor += size
+        }
+        return result
+    }
+
+    /**
+     * Computes the next absolute monotonic deadline without accumulating relative drift
+     * or firing catch-up bursts after late scheduler wakeups.
+     */
+    fun advanceDeadlineNanos(currentDeadlineNanos: Long, nowNanos: Long, stepIntervalNanos: Long): Long {
+        if (stepIntervalNanos <= 0L) return nowNanos
+        val candidate = currentDeadlineNanos + stepIntervalNanos
+        if (candidate > nowNanos) return candidate
+        val behind = nowNanos - currentDeadlineNanos
+        val stepsToSkip = (behind / stepIntervalNanos) + 1L
+        return currentDeadlineNanos + stepsToSkip * stepIntervalNanos
     }
 
     fun evaluateTapTempo(tapTimesMs: List<Long>): TapTempoResult? {
@@ -84,18 +158,22 @@ object RhythmTrainer {
         return TapTempoResult(bpm = bpm, intervalCount = intervals.size)
     }
 
-    /** Returns signed timing offset in ms relative to the nearest expected beat. */
-    fun measureBeatTimingOffset(nowMs: Long, lastBeatEpochMs: Long, beatIntervalMs: Long): Long {
-        if (beatIntervalMs <= 0L || lastBeatEpochMs <= 0L) return 0L
-        val elapsed = ((nowMs - lastBeatEpochMs) % beatIntervalMs + beatIntervalMs) % beatIntervalMs
-        return if (elapsed <= beatIntervalMs / 2L) elapsed else elapsed - beatIntervalMs
+    /** Returns signed timing offset in ms relative to the nearest scheduled pulse timestamp. */
+    fun measurePulseTimingOffsetMs(nowNanos: Long, lastPulseNanos: Long, pulseIntervalNanos: Long): Long {
+        if (pulseIntervalNanos <= 0L || lastPulseNanos <= 0L) return 0L
+        val elapsedNanos = ((nowNanos - lastPulseNanos) % pulseIntervalNanos + pulseIntervalNanos) % pulseIntervalNanos
+        val offsetNanos = if (elapsedNanos <= pulseIntervalNanos / 2L) elapsedNanos else elapsedNanos - pulseIntervalNanos
+        return (offsetNanos.toDouble() / NANOS_PER_MS.toDouble()).roundToLong()
     }
 
     fun isOnBeat(offsetMs: Long): Boolean = abs(offsetMs) <= ON_BEAT_TOLERANCE_MS
 
-    fun timingOffsetLabel(offsetMs: Long): String = when {
-        isOnBeat(offsetMs) -> "On beat (${if (offsetMs >= 0) "+$offsetMs" else "$offsetMs"} ms)"
-        offsetMs < 0 -> "Early ($offsetMs ms)"
-        else -> "Late (+$offsetMs ms)"
+    fun timingOffsetLabel(offsetMs: Long): String {
+        val signed = if (offsetMs >= 0) "+$offsetMs" else "$offsetMs"
+        return when {
+            isOnBeat(offsetMs) -> "On pulse ($signed ms vs scheduled)"
+            offsetMs < 0 -> "Early ($signed ms vs scheduled)"
+            else -> "Late ($signed ms vs scheduled)"
+        }
     }
 }
