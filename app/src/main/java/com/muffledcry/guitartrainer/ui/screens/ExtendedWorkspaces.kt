@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -43,10 +44,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +64,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -69,77 +73,134 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.muffledcry.guitartrainer.domain.EarTrainingMode
+import com.muffledcry.guitartrainer.domain.EarTrainingDifficulty
+import com.muffledcry.guitartrainer.domain.RightHandStyle
+import com.muffledcry.guitartrainer.domain.SheetRightHandGuide
 import com.muffledcry.guitartrainer.domain.GuitaristStyleCatalog
 import com.muffledcry.guitartrainer.domain.GuitaristStyleProfile
 import com.muffledcry.guitartrainer.domain.KeySignature
+import com.muffledcry.guitartrainer.domain.GuitarTuning
 import com.muffledcry.guitartrainer.ui.components.GuitarIcons
 import com.muffledcry.guitartrainer.ui.components.InteractiveFretboard
 import com.muffledcry.guitartrainer.ui.components.MusicalStaffView
+import com.muffledcry.guitartrainer.ui.components.SheetStaffView
 import com.muffledcry.guitartrainer.viewmodel.GuitarTrainerUiState
 import com.muffledcry.guitartrainer.viewmodel.GuitarTrainerViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun StyleOfWorkspace(
     state: GuitarTrainerUiState,
     viewModel: GuitarTrainerViewModel,
     isCompact: Boolean,
+    onTextFocusChanged: (Boolean) -> Unit = {},
 ) {
-    val profiles = GuitaristStyleCatalog.allProfiles
+    var search by rememberSaveable { mutableStateOf("") }
+    val profiles = remember(search) { GuitaristStyleCatalog.filterProfiles(search) }
     val active = state.activeStyleProfile
+    val focusManager = LocalFocusManager.current
+    // Clear the shared keyboard-shortcut guard when leaving this workspace.
+    DisposableEffect(Unit) {
+        onDispose { onTextFocusChanged(false) }
+    }
 
     val listPane: @Composable (Modifier) -> Unit = { mod ->
         Column(
-            modifier = mod.verticalScroll(rememberScrollState()),
+            modifier = mod,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            profiles.forEach { profile ->
-                val selected = profile.id == active.id
-                Card(
-                    onClick = { viewModel.selectStyleProfile(profile.id) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .defaultMinSize(minHeight = 64.dp)
-                        .pointerHoverIcon(PointerIcon.Hand),
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth()
+                    .onFocusChanged { onTextFocusChanged(it.isFocused) }
+                    .semantics { testTag = "styleSearch" },
+                label = { Text("Find a guitarist or technique") },
+                singleLine = true,
+                trailingIcon = if (search.isNotEmpty()) {
+                    { TextButton(onClick = { search = "" }) { Text("Clear") } }
+                } else null,
+            )
+            Text(
+                "${profiles.size} of ${GuitaristStyleCatalog.allProfiles.size} studies",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (profiles.isEmpty()) {
+                Text(
+                    "No matching studies. Try a name, genre, or technique such as jazz, slide or fingerstyle.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = profile.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = profile.bandOrEra,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    items(profiles, key = { it.id }) { profile ->
+                        val selected = profile.id == active.id
+                        Card(
+                            onClick = {
+                                focusManager.clearFocus()
+                                viewModel.selectStyleProfile(profile.id)
+                            },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minHeight = 64.dp)
+                                .pointerHoverIcon(PointerIcon.Hand),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = profile.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = profile.bandOrEra,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+
+    val detailPane: @Composable () -> Unit = {
+        if (profiles.any { it.id == active.id }) {
+            StyleDetailPane(profile = active, onLoadStyle = { viewModel.loadStyleProfileIntoWorkbench(active) })
+        } else {
+            Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Choose a study", style = MaterialTheme.typography.titleLarge)
+                Text("Select a matching guitarist to see techniques and load a practice setup.")
+            }
         }
     }
 
     if (isCompact) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            listPane(Modifier.weight(0.42f).fillMaxWidth())
+            listPane(Modifier.weight(0.48f).fillMaxWidth())
             Surface(
-                modifier = Modifier.weight(0.58f).fillMaxWidth(),
+                modifier = Modifier.weight(0.52f).fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
             ) {
-                StyleDetailPane(profile = active, onLoadStyle = { viewModel.loadStyleProfileIntoWorkbench(active) })
+                detailPane()
             }
         }
     } else {
@@ -156,7 +217,7 @@ fun StyleOfWorkspace(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
             ) {
-                StyleDetailPane(profile = active, onLoadStyle = { viewModel.loadStyleProfileIntoWorkbench(active) })
+                detailPane()
             }
         }
     }
@@ -177,8 +238,13 @@ private fun StyleDetailPane(
         Text(profile.bandOrEra, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("In the Style of ${profile.name}", style = MaterialTheme.typography.headlineSmall)
         Text(profile.summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "These are general technique studies with original practice prompts, not transcriptions or replicas of recorded guitar parts. Tunings and presets are suggested starting points.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.Start) {
             Button(
                 onClick = onLoadStyle,
                 modifier = Modifier
@@ -188,7 +254,7 @@ private fun StyleDetailPane(
             ) {
                 Icon(GuitarIcons.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Load Signature Sound", maxLines = 1, softWrap = false)
+                Text("Load Practice Setup", maxLines = 1, softWrap = false)
             }
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(
@@ -196,13 +262,12 @@ private fun StyleDetailPane(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    maxLines = 1,
                 )
             }
         }
 
-        StyleSectionCard("Signature Scales & Modes", profile.signatureScales)
-        StyleSectionCard("Signature Chords & Voicings", profile.signatureChords)
+        StyleSectionCard("Scales & Modes to Explore", profile.signatureScales)
+        StyleSectionCard("Chords & Voicings to Explore", profile.signatureChords)
         StyleSectionCard("Core Techniques", profile.techniques)
 
         Surface(
@@ -247,15 +312,21 @@ fun SheetMusicWorkspace(
     onTextFocusChanged: (Boolean) -> Unit,
 ) {
     var showPasteAbcDialog by rememberSaveable { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    val importScope = rememberCoroutineScope()
     val piece = state.activeSheetPiece
     val activeEvent = piece.notes.getOrNull(state.sheetNoteIndex)
 
     if (showPasteAbcDialog) {
         PasteSheetDialog(
-            onDismiss = { showPasteAbcDialog = false },
+            onDismiss = { if (!importing) showPasteAbcDialog = false },
+            importing = importing,
             onImport = { text, name ->
-                if (viewModel.importSheetMusic(text, name)) {
-                    showPasteAbcDialog = false
+                if (!importing) importScope.launch {
+                    importing = true
+                    try {
+                        if (viewModel.importSheetMusicAsync(text, name)) showPasteAbcDialog = false
+                    } finally { importing = false }
                 }
             },
             onTextFocusChanged = onTextFocusChanged,
@@ -286,7 +357,7 @@ fun SheetMusicWorkspace(
                         .defaultMinSize(minHeight = 48.dp)
                         .pointerHoverIcon(PointerIcon.Hand),
                 ) {
-                    Text("Paste ABC", maxLines = 1, softWrap = false)
+                    Text("Paste Score", maxLines = 1, softWrap = false)
                 }
             }
 
@@ -355,7 +426,7 @@ fun SheetMusicWorkspace(
                         }
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                             Text(
-                                text = "Note ${state.sheetNoteIndex + 1}/${piece.notes.size.coerceAtLeast(1)}",
+                                text = "Event ${state.sheetNoteIndex + 1}/${piece.notes.size.coerceAtLeast(1)}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -365,7 +436,7 @@ fun SheetMusicWorkspace(
 
                     // Transport controls + Tempo control
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -444,12 +515,48 @@ fun SheetMusicWorkspace(
                         valueRange = 30f..180f,
                     )
 
-                    if (activeEvent != null) {
-                        val posText = if (activeEvent.stringIndex != null && activeEvent.fret != null) {
-                            "Play: ${activeEvent.label} on String ${6 - activeEvent.stringIndex}, Fret ${activeEvent.fret}"
-                        } else {
-                            "Rest (${activeEvent.durationBeats} beats)"
+                    Text("Sheet tuning · pitches stay unchanged", style = MaterialTheme.typography.titleSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GuitarTuning.entries) { tuning ->
+                            FilterChip(
+                                selected = piece.tuning == tuning,
+                                onClick = { viewModel.selectSheetTuning(tuning) },
+                                label = { Text(tuning.displayName, maxLines = 1) },
+                            )
                         }
+                    }
+
+                    Text("Suggested right-hand technique", style = MaterialTheme.typography.titleSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(RightHandStyle.entries) { style ->
+                            FilterChip(
+                                selected = state.rightHandStyle == style,
+                                onClick = { viewModel.selectRightHandStyle(style) },
+                                label = { Text(style.displayName) },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            )
+                        }
+                    }
+                    if (activeEvent != null) {
+                        val kind = when {
+                            activeEvent.isRest -> "Rest"
+                            activeEvent.attacks.isEmpty() -> "Sustain"
+                            activeEvent.isChord -> "Chord"
+                            else -> "Note"
+                        }
+                        val techniques = remember(piece, state.sheetNoteIndex, state.rightHandStyle) {
+                            SheetRightHandGuide.forFrame(piece, state.sheetNoteIndex, state.rightHandStyle)
+                        }
+                        val positions = techniques.marks.joinToString(" · ") { action ->
+                            val pitch = action.pitch
+                            if (pitch.stringIndex != null && pitch.fret != null) {
+                                "${pitch.label}: string ${6 - pitch.stringIndex}, fret ${pitch.fret} · ${action.mark}"
+                            } else {
+                                "${pitch.label}: no available fret"
+                            } + if (!pitch.attack) " (hold)" else ""
+                        }
+                        val posText = "$kind · ${activeEvent.rhythmLabel} · measure ${activeEvent.measureNumber}" +
+                            if (positions.isEmpty()) "" else "\n$positions"
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -462,15 +569,23 @@ fun SheetMusicWorkspace(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
                         }
+                        Text(techniques.guidance, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
 
-            MusicalStaffView(
-                keySignature = piece.keySignature,
-                staffNotes = state.activeStaffNotes,
-                isStackedChord = false,
-                selectedMidi = state.selectedMidi,
+            if (piece.notices.isNotEmpty()) {
+                Text(piece.notices.joinToString("\n"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (activeEvent?.pitches?.any { it.stringIndex == null } == true) {
+                Text("This event cannot be fingered completely in the selected guitar range. All score pitches are preserved in playback.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            SheetStaffView(
+                piece = piece,
+                activeIndex = state.sheetNoteIndex,
                 onNoteTapped = viewModel::onStaffNoteTapped,
             )
 
@@ -507,12 +622,13 @@ fun SheetMusicWorkspace(
 @Composable
 private fun PasteSheetDialog(
     onDismiss: () -> Unit,
+    importing: Boolean,
     onImport: (content: String, name: String) -> Unit,
     onTextFocusChanged: (Boolean) -> Unit,
 ) {
     var titleText by rememberSaveable { mutableStateOf("My Practice Etude") }
     var abcText by rememberSaveable {
-        mutableStateOf("T:My Practice Etude\nM:4/4\nL:1/4\nQ:90\nK:C\nC D E F | G A B c |")
+        mutableStateOf("T:My Practice Etude\nM:4/4\nL:1/4\nQ:90\nK:C\n[CEG]2 z D | E3/2 F/2 [CEG]2 |")
     }
 
     Dialog(
@@ -542,6 +658,7 @@ private fun PasteSheetDialog(
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Paste ABC Notation or MusicXML", style = MaterialTheme.typography.headlineSmall)
+                Text("ABC [CEG] plays a chord. Fractions, rests, dotted values and MusicXML voice timing are preserved. PDF and compressed MXL are not supported.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = titleText,
                     onValueChange = { titleText = it },
@@ -565,6 +682,7 @@ private fun PasteSheetDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(
                         onClick = onDismiss,
+                        enabled = !importing,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -574,11 +692,12 @@ private fun PasteSheetDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { onImport(abcText, titleText) },
+                        enabled = !importing && abcText.isNotBlank(),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Text("Import Sheet")
+                        Text(if (importing) "Reading score…" else "Import Sheet")
                     }
                 }
             }
@@ -596,17 +715,25 @@ fun EarTrainingPanel(
     val accuracy = if (state.earTotalCount > 0) (state.earCorrectCount * 100) / state.earTotalCount else 0
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Mode switcher: Chord vs Melody
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EarTrainingMode.entries.forEach { mode ->
+        Text("Listening skill", style = MaterialTheme.typography.titleMedium)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(EarTrainingMode.entries) { mode ->
                 FilterChip(
                     selected = state.earTrainingMode == mode,
                     onClick = { viewModel.selectEarTrainingMode(mode) },
                     label = { Text(mode.label, maxLines = 1, softWrap = false) },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .pointerHoverIcon(PointerIcon.Hand),
+                    modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                )
+            }
+        }
+        Text("Difficulty", style = MaterialTheme.typography.titleMedium)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(EarTrainingDifficulty.entries) { difficulty ->
+                FilterChip(
+                    selected = state.earDifficulty == difficulty,
+                    onClick = { viewModel.selectEarDifficulty(difficulty) },
+                    label = { Text(difficulty.label) },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
         }
@@ -646,7 +773,7 @@ fun EarTrainingPanel(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(q.prompt, style = MaterialTheme.typography.titleLarge)
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { viewModel.playEarPrompt(arpeggiateChord = false) },
                             modifier = Modifier
@@ -656,7 +783,7 @@ fun EarTrainingPanel(
                         ) {
                             Icon(GuitarIcons.VolumeOn, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (q.isChord) "Play Chord" else "Play Melody", maxLines = 1, softWrap = false)
+                            Text(if (q.isChord) "Play Chord" else "Play Notes", maxLines = 1, softWrap = false)
                         }
                         if (q.isChord) {
                             OutlinedButton(

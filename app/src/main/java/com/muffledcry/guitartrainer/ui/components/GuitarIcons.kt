@@ -93,6 +93,19 @@ object GuitarIcons {
         }
     }
 
+    val Tuner: ImageVector by lazy {
+        icon("Tuner") {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round) {
+                moveTo(3f, 17f); curveTo(3f, 5f, 21f, 5f, 21f, 17f)
+                moveTo(6f, 12f); lineTo(8f, 13.5f)
+                moveTo(12f, 8.5f); lineTo(12f, 11f)
+                moveTo(18f, 12f); lineTo(16f, 13.5f)
+                moveTo(12f, 17f); lineTo(16f, 10f)
+            }
+            fillPath { moveTo(10.5f, 17f); lineTo(12f, 15.5f); lineTo(13.5f, 17f); lineTo(12f, 18.5f); close() }
+        }
+    }
+
     val Shuffle: ImageVector by lazy {
         icon("Shuffle") {
             fillPath {

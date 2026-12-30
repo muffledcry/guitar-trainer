@@ -11,6 +11,7 @@ import com.muffledcry.guitartrainer.domain.ChordCatalog
 import com.muffledcry.guitartrainer.domain.ChordQuality
 import com.muffledcry.guitartrainer.domain.ChordVoicing
 import com.muffledcry.guitartrainer.domain.EarTrainingEngine
+import com.muffledcry.guitartrainer.domain.EarTrainingDifficulty
 import com.muffledcry.guitartrainer.domain.EarTrainingMode
 import com.muffledcry.guitartrainer.domain.EarTrainingQuestion
 import com.muffledcry.guitartrainer.domain.FretNote
@@ -24,6 +25,9 @@ import com.muffledcry.guitartrainer.domain.GuitaristStyleProfile
 import com.muffledcry.guitartrainer.domain.KeySignature
 import com.muffledcry.guitartrainer.domain.Lesson
 import com.muffledcry.guitartrainer.domain.LessonCatalog
+import com.muffledcry.guitartrainer.domain.LessonExercises
+import com.muffledcry.guitartrainer.domain.LessonExerciseStep
+import com.muffledcry.guitartrainer.domain.RightHandStyle
 import com.muffledcry.guitartrainer.domain.LessonTier
 import com.muffledcry.guitartrainer.domain.NoteSpelling
 import com.muffledcry.guitartrainer.domain.PositionSystem
@@ -40,6 +44,8 @@ import com.muffledcry.guitartrainer.domain.StaffMapper
 import com.muffledcry.guitartrainer.domain.StaffNote
 import com.muffledcry.guitartrainer.domain.WorkbenchMode
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +62,7 @@ enum class AppDestination(val label: String) {
     LESSONS("Lessons"),
     SHEET("Sheet"),
     DRILL("Drill"),
+    TUNER("Tuner"),
 }
 
 enum class LessonsSubTab(val label: String) {
@@ -121,6 +128,12 @@ data class GuitarTrainerUiState(
     val lessonSearchQuery: String = "",
     val selectedLessonTier: LessonTier? = null,
     val selectedLessonId: String = LessonCatalog.allLessons.first().id,
+    val rightHandStyle: RightHandStyle = RightHandStyle.PICK,
+    val lessonExerciseStepIndex: Int = 0,
+    val lessonPracticeBpm: Int? = null,
+    val isPlayingLessonExercise: Boolean = false,
+    /** Set only when a preset explicitly limits its note map. Manual exploration clears it. */
+    val lessonFretRange: IntRange? = null,
     val activeQuizSelections: Map<Int, Int> = emptyMap(),
     val quizSubmitted: Boolean = false,
     val lessonProgress: Map<String, LessonProgressEntity> = emptyMap(),
@@ -136,11 +149,14 @@ data class GuitarTrainerUiState(
     val drillSubTab: DrillSubTab = DrillSubTab.SIGHT_READING,
     val masteryRound: MasteryRound? = null,
     val currentDrill: DrillQuestion? = null,
+    val lessonDrillRange: IntRange? = null,
+    val lessonDrillPitchClasses: Set<Int>? = null,
     val drillAnsweredOption: String? = null,
     val drillStreak: Int = 0,
     val drillCorrectCount: Int = 0,
     val drillTotalCount: Int = 0,
     val earTrainingMode: EarTrainingMode = EarTrainingMode.CHORD,
+    val earDifficulty: EarTrainingDifficulty = EarTrainingDifficulty.ADVANCED,
     val currentEarQuestion: EarTrainingQuestion? = null,
     val earAnsweredOption: String? = null,
     val earStreak: Int = 0,
@@ -197,21 +213,13 @@ data class GuitarTrainerUiState(
             destination == AppDestination.SHEET -> {
                 val piece = activeSheetPiece
                 val ev = piece.notes.getOrNull(sheetNoteIndex)
-                if (ev?.midi != null && ev.stringIndex != null && ev.fret != null) {
-                    listOf(
-                        FretNote(
-                            stringIndex = ev.stringIndex,
-                            fret = ev.fret,
-                            midi = ev.midi,
-                            pitchClass = ev.midi % 12,
-                            noteName = NoteSpelling.spellPitchClass(ev.midi % 12, piece.keySignature),
-                            isRoot = true,
-                            isChordTone = true,
-                        )
-                    )
-                } else {
-                    emptyList()
-                }
+                ev?.pitches?.mapNotNull { pitch ->
+                    val stringIndex = pitch.stringIndex ?: return@mapNotNull null
+                    val fret = pitch.fret ?: return@mapNotNull null
+                    FretNote(stringIndex, fret, pitch.midi, pitch.midi % 12,
+                        NoteSpelling.spellPitchClass(pitch.midi, piece.keySignature),
+                        isRoot = true, isChordTone = ev.isChord)
+                }.orEmpty()
             }
             destination == AppDestination.DRILL && drillSubTab == DrillSubTab.MASTERY -> {
                 val round = masteryRound
@@ -232,7 +240,12 @@ data class GuitarTrainerUiState(
                         ScaleCatalog.generatePositions(q.keySignature.rootPitchClass, q.revealScaleType, tuning)
                             .firstOrNull { it.system == PositionSystem.CAGED }?.notes ?: emptyList()
                     } else {
-                        emptyList()
+                        q.midiSequence.distinct().flatMap { midi ->
+                            tuning.findPositionsForMidi(midi).map { pos ->
+                                FretNote(pos.stringIndex, pos.fret, midi, midi % 12,
+                                    NoteSpelling.spellPitchClass(midi, q.keySignature), isRoot = midi == q.midiSequence.first())
+                            }
+                        }
                     }
                 } else {
                     emptyList()
@@ -252,6 +265,9 @@ data class GuitarTrainerUiState(
                     )
                 )
             }
+            destination == AppDestination.EXPLORE && lessonFretRange != null ->
+                activeScalePosition.notes.filter { it.fret in lessonFretRange }
+            destination == AppDestination.TUNER -> emptyList()
             else -> activeScalePosition.notes
         }
 
@@ -266,6 +282,7 @@ data class GuitarTrainerUiState(
                 val v = chords[activeProgressionStep.coerceIn(0, chords.lastIndex)].voicing
                 v.baseFret..maxOf(v.maxFret, v.baseFret + 3)
             }
+            destination == AppDestination.EXPLORE && lessonFretRange != null -> lessonFretRange
             destination == AppDestination.EXPLORE && positionSystem != PositionSystem.FULL_NECK -> {
                 activeScalePosition.startFret..activeScalePosition.endFret
             }
@@ -286,14 +303,10 @@ data class GuitarTrainerUiState(
                 val piece = activeSheetPiece
                 val windowSize = 12
                 val pageStart = (sheetNoteIndex / windowSize) * windowSize
-                val slice = piece.notes.drop(pageStart).take(windowSize)
-                slice.mapIndexedNotNull { idx, ev ->
-                    ev.midi?.let { m ->
-                        StaffMapper.mapMidiToStaff(
-                            soundingMidi = m,
-                            keySignature = piece.keySignature,
-                            isRoot = (pageStart + idx) == sheetNoteIndex,
-                        )
+                piece.notes.drop(pageStart).take(windowSize).flatMapIndexed { idx, event ->
+                    event.pitches.map { pitch ->
+                        StaffMapper.mapMidiToStaff(pitch.midi, piece.keySignature,
+                            isRoot = (pageStart + idx) == sheetNoteIndex)
                     }
                 }
             }
@@ -322,6 +335,11 @@ data class GuitarTrainerUiState(
                     )
                 )
             }
+            destination == AppDestination.EXPLORE && lessonFretRange != null ->
+                activeFretboardNotes.distinctBy { it.midi }.sortedBy { it.midi }.map {
+                    StaffMapper.mapMidiToStaff(it.midi, keySignature, it.isRoot, it.degreeLabel)
+                }
+            destination == AppDestination.TUNER -> emptyList()
             else -> ScaleCatalog.staffNotesForScale(keySignature.rootPitchClass, scaleType)
         }
 
@@ -353,20 +371,29 @@ data class GuitarTrainerUiState(
             ?: LessonCatalog.allLessons.first()
 
     val completedLessonsCount: Int
-        get() = lessonProgress.values.count { it.completed }
+        get() = LessonCatalog.allLessons.count { lessonProgress[it.id]?.completed == true }
+
+    val nextRecommendedLesson: Lesson?
+        get() = LessonCatalog.allLessons.firstOrNull { lessonProgress[it.id]?.completed != true }
+
+    val activeLessonExercise get() = LessonExercises.forLesson(activeLesson, rightHandStyle)
 }
 
 class GuitarTrainerViewModel(
     private val repository: GuitarTrainerRepository,
     private val audioPlayer: GuitarAudioPlayer,
     private val random: Random = Random.Default,
+    initialRightHandStyle: RightHandStyle = RightHandStyle.PICK,
+    private val persistRightHandStyle: (RightHandStyle) -> Unit = {},
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(GuitarTrainerUiState())
+    private val _uiState = MutableStateFlow(GuitarTrainerUiState(rightHandStyle = initialRightHandStyle))
     val uiState: StateFlow<GuitarTrainerUiState> = _uiState.asStateFlow()
 
     private var progressionJob: Job? = null
     private var sheetPlaybackJob: Job? = null
+    private var lessonPlaybackJob: Job? = null
+    private var lessonPlaybackGeneration = 0L
 
     init {
         viewModelScope.launch {
@@ -388,13 +415,18 @@ class GuitarTrainerViewModel(
         _uiState.update { state ->
             state.copy(
                 destination = destination,
+                lessonFretRange = null,
+                lessonDrillRange = if (destination == AppDestination.DRILL) state.lessonDrillRange else null,
+                lessonDrillPitchClasses = if (destination == AppDestination.DRILL) state.lessonDrillPitchClasses else null,
+                selectedStringIndex = null,
+                selectedFret = null,
                 workbenchMode = when (destination) {
                     AppDestination.CHORDS -> WorkbenchMode.CHORDS
                     AppDestination.EXPLORE -> if (state.workbenchMode == WorkbenchMode.CHORDS) WorkbenchMode.SCALES else state.workbenchMode
                     else -> state.workbenchMode
                 },
                 selectedMidi = if (destination == AppDestination.SHEET) {
-                    state.activeSheetPiece.notes.getOrNull(state.sheetNoteIndex)?.midi
+                    state.activeSheetPiece.notes.getOrNull(state.sheetNoteIndex)?.pitches?.singleOrNull()?.midi
                 } else {
                     null
                 },
@@ -410,6 +442,7 @@ class GuitarTrainerViewModel(
     }
 
     fun selectLessonsSubTab(tab: LessonsSubTab) {
+        stopPlayback()
         _uiState.update { it.copy(lessonsSubTab = tab) }
     }
 
@@ -426,6 +459,12 @@ class GuitarTrainerViewModel(
                 destination = targetDest,
                 workbenchMode = p.mode,
                 tuning = profile.preferredTuning,
+                lessonFretRange = null,
+                selectedStringIndex = null,
+                selectedFret = null,
+                positionZone = PositionZone.OPEN,
+                activeProgressionStep = 0,
+                selectedProgressionId = p.progressionId,
                 keySignature = p.keySignature,
                 scaleType = p.scaleType,
                 positionSystem = when {
@@ -458,7 +497,7 @@ class GuitarTrainerViewModel(
 
     fun selectWorkbenchMode(mode: WorkbenchMode) {
         stopPlayback()
-        _uiState.update { it.copy(workbenchMode = mode, selectedMidi = null) }
+        _uiState.update { it.copy(workbenchMode = mode, selectedMidi = null, selectedStringIndex = null, selectedFret = null, lessonFretRange = null) }
     }
 
     fun selectKey(keySignature: KeySignature) {
@@ -466,6 +505,9 @@ class GuitarTrainerViewModel(
         _uiState.update {
             it.copy(
                 keySignature = keySignature,
+                lessonFretRange = null,
+                selectedStringIndex = null,
+                selectedFret = null,
                 selectedPositionIndex = 0,
                 selectedVoicingIndex = 0,
                 activeProgressionStep = 0,
@@ -479,7 +521,7 @@ class GuitarTrainerViewModel(
 
     fun selectTuning(tuning: GuitarTuning) {
         stopPlayback()
-        _uiState.update { it.copy(tuning = tuning, selectedPositionIndex = 0, selectedVoicingIndex = 0,
+        _uiState.update { it.copy(tuning = tuning, selectedPositionIndex = 0, selectedVoicingIndex = 0, lessonFretRange = null,
             selectedMidi = null, selectedStringIndex = null, selectedFret = null) }
         if (_uiState.value.destination == AppDestination.DRILL) {
             when (_uiState.value.drillSubTab) {
@@ -511,18 +553,18 @@ class GuitarTrainerViewModel(
             } else {
                 it.positionSystem
             }
-            it.copy(scaleType = scaleType, positionSystem = nextSystem, selectedPositionIndex = 0, selectedMidi = null)
+            it.copy(scaleType = scaleType, positionSystem = nextSystem, selectedPositionIndex = 0, selectedMidi = null, lessonFretRange = null)
         }
     }
 
     fun selectPositionSystem(system: PositionSystem) {
-        _uiState.update { it.copy(positionSystem = system, selectedPositionIndex = 0) }
+        _uiState.update { it.copy(positionSystem = system, selectedPositionIndex = 0, lessonFretRange = null) }
     }
 
     fun selectScalePosition(index: Int) {
         _uiState.update {
             val max = (it.filteredScalePositions.size - 1).coerceAtLeast(0)
-            it.copy(selectedPositionIndex = index.coerceIn(0, max))
+            it.copy(selectedPositionIndex = index.coerceIn(0, max), lessonFretRange = null)
         }
     }
 
@@ -576,6 +618,8 @@ class GuitarTrainerViewModel(
         }
 
         when {
+            current.destination == AppDestination.TUNER -> Unit
+            current.destination == AppDestination.LESSONS -> Unit
             current.destination == AppDestination.SHEET -> {
                 val piece = current.sheetPieces[random.nextInt(current.sheetPieces.size)]
                 selectSheetPiece(piece.id)
@@ -634,6 +678,7 @@ class GuitarTrainerViewModel(
                     it.copy(
                         keySignature = nextKey,
                         scaleType = nextScale,
+                        lessonFretRange = null,
                         positionSystem = system,
                         selectedPositionIndex = nextPosIdx,
                         selectedMidi = null,
@@ -693,6 +738,8 @@ class GuitarTrainerViewModel(
         val state = _uiState.value
         if (!state.audioEnabled) return
         when {
+            state.destination == AppDestination.TUNER -> Unit
+            state.destination == AppDestination.LESSONS && state.lessonsSubTab == LessonsSubTab.CURRICULUM -> toggleLessonExercisePlayback()
             state.destination == AppDestination.SHEET -> toggleSheetPlayback()
             state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.MASTERY -> hearMasteryAnswer()
             state.destination == AppDestination.DRILL && state.drillSubTab == DrillSubTab.SIGHT_READING -> hearDrillPitch()
@@ -708,7 +755,7 @@ class GuitarTrainerViewModel(
             }
             else -> {
                 stopPlayback()
-                val notes = state.activeScalePosition.notes
+                val notes = state.activeFretboardNotes
                     .sortedBy { it.midi }
                     .map { it.midi }
                     .distinct()
@@ -757,12 +804,23 @@ class GuitarTrainerViewModel(
                 selectedSheetId = piece.id,
                 sheetNoteIndex = 0,
                 sheetBpm = piece.defaultBpm,
-                selectedMidi = piece.notes.firstOrNull()?.midi,
+                selectedMidi = piece.notes.firstOrNull()?.pitches?.singleOrNull()?.midi,
+                selectedStringIndex = null, selectedFret = null,
             )
         }
     }
 
+    fun selectSheetTuning(tuning: GuitarTuning) {
+        stopPlayback()
+        _uiState.update { state ->
+            val changed = state.activeSheetPiece.reFinger(tuning)
+            state.copy(sheetPieces = state.sheetPieces.map { if (it.id == changed.id) changed else it },
+                selectedStringIndex = null, selectedFret = null)
+        }
+    }
+
     fun updateSheetBpm(bpm: Int) {
+        if (_uiState.value.isPlayingSheet) stopPlayback()
         _uiState.update { it.copy(sheetBpm = bpm.coerceIn(30, 180)) }
     }
 
@@ -776,9 +834,12 @@ class GuitarTrainerViewModel(
         if (piece.notes.isEmpty()) return
         val nextIdx = (_uiState.value.sheetNoteIndex + delta).coerceIn(0, piece.notes.lastIndex)
         val ev = piece.notes[nextIdx]
-        _uiState.update { it.copy(sheetNoteIndex = nextIdx, selectedMidi = ev.midi) }
-        if (_uiState.value.audioEnabled && ev.midi != null) {
-            audioPlayer.pluckNote(ev.midi)
+        _uiState.update { it.copy(sheetNoteIndex = nextIdx, selectedMidi = ev.pitches.singleOrNull()?.midi,
+            selectedStringIndex = null, selectedFret = null) }
+        if (_uiState.value.audioEnabled && !ev.isRest) {
+            audioPlayer.playTimedPitches(ev.pitches.map { pitch ->
+                pitch.midi to piece.attackDurationMs(nextIdx, pitch, _uiState.value.sheetBpm)
+            })
         }
     }
 
@@ -787,67 +848,98 @@ class GuitarTrainerViewModel(
             stopPlayback()
             return
         }
+        if (_uiState.value.activeSheetPiece.notes.isEmpty()) return
         stopPlayback()
         _uiState.update { it.copy(isPlayingSheet = true) }
         sheetPlaybackJob = viewModelScope.launch {
             var idx = _uiState.value.sheetNoteIndex
+            var firstFrame = true
             while (isActive && _uiState.value.isPlayingSheet) {
                 val state = _uiState.value
-                val notes = state.activeSheetPiece.notes
+                val piece = state.activeSheetPiece
+                val notes = piece.notes
                 if (notes.isEmpty()) break
                 if (idx >= notes.size) {
                     if (state.sheetLoopEnabled) {
                         idx = 0
+                        firstFrame = true
                     } else {
                         _uiState.update { it.copy(isPlayingSheet = false) }
                         break
                     }
                 }
                 val ev = notes[idx]
-                _uiState.update { it.copy(sheetNoteIndex = idx, selectedMidi = ev.midi) }
-                if (state.audioEnabled && ev.midi != null) {
-                    audioPlayer.pluckNote(ev.midi)
+                _uiState.update { it.copy(sheetNoteIndex = idx, selectedMidi = ev.pitches.singleOrNull()?.midi,
+                    selectedStringIndex = null, selectedFret = null) }
+                if (state.audioEnabled) {
+                    // Starting in the middle of a held voice must sound its
+                    // remaining duration. Subsequent held frames never reattack.
+                    val attacks = if (firstFrame) ev.pitches else ev.attacks
+                    if (attacks.isNotEmpty()) audioPlayer.playTimedPitches(attacks.map { pitch ->
+                        pitch.midi to piece.attackDurationMs(idx, pitch, state.sheetBpm)
+                    })
                 }
-                val quarterMs = 60_000f / state.sheetBpm.coerceIn(30, 180)
-                val waitMs = (quarterMs * ev.durationBeats).toLong().coerceIn(140L, 4000L)
-                delay(waitMs)
+                firstFrame = false
+                delay(piece.eventDurationMs(idx, state.sheetBpm))
                 idx++
             }
         }
     }
 
-    fun importSheetMusic(content: String, fileName: String = "Imported Sheet"): Boolean {
-        return try {
-            val parsed = SheetMusicImporter.parseAuto(content, fileName)
-            if (parsed.notes.isEmpty()) {
-                _uiState.update { it.copy(statusMessage = "No playable notes found in sheet music") }
-                false
-            } else {
-                _uiState.update { state ->
-                    state.copy(
-                        sheetPieces = listOf(parsed) + state.sheetPieces,
-                        selectedSheetId = parsed.id,
-                        sheetNoteIndex = 0,
-                        sheetBpm = parsed.defaultBpm,
-                        selectedMidi = parsed.notes.firstOrNull()?.midi,
-                        statusMessage = "Imported '${parsed.title}' (${parsed.notes.size} notes)",
-                    )
-                }
-                true
-            }
-        } catch (e: Exception) {
-            _uiState.update { it.copy(statusMessage = "Failed to parse sheet music: ${e.message}") }
-            false
+    private fun acceptImportedSheet(parsed: SheetPiece): Boolean {
+        if (parsed.notes.none { !it.isRest }) {
+            _uiState.update { it.copy(statusMessage = "No playable notes found in sheet music") }
+            return false
         }
+        stopPlayback()
+        _uiState.update { state ->
+            state.copy(
+                sheetPieces = listOf(parsed) + state.sheetPieces.filterNot { it.id == parsed.id },
+                selectedSheetId = parsed.id,
+                sheetNoteIndex = 0,
+                sheetBpm = parsed.defaultBpm,
+                selectedMidi = parsed.notes.firstOrNull()?.pitches?.singleOrNull()?.midi,
+                selectedStringIndex = null, selectedFret = null,
+                statusMessage = "Imported '${parsed.title}' (${parsed.notes.count { !it.isRest }} sounding events)",
+            )
+        }
+        return true
+    }
+
+    // Deterministic synchronous entry for pure/JVM callers and regression tests.
+    fun importSheetMusic(content: String, fileName: String = "Imported Sheet"): Boolean = try {
+        acceptImportedSheet(SheetMusicImporter.parseAuto(content, fileName))
+    } catch (error: Exception) {
+        reportSheetImportError(error.message ?: "Invalid score.")
+        false
+    }
+
+    /** UI entry: parsing, polyphonic assignment and validation stay off the
+     * main thread. Publish only a successfully parsed complete piece. */
+    suspend fun importSheetMusicAsync(content: String, fileName: String = "Imported Sheet"): Boolean = try {
+        val parsed = withContext(Dispatchers.Default) { SheetMusicImporter.parseAuto(content, fileName) }
+        acceptImportedSheet(parsed)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        reportSheetImportError(error.message ?: "Invalid score.")
+        false
+    }
+
+    fun reportSheetImportError(message: String) {
+        _uiState.update { it.copy(statusMessage = "Sheet import: $message") }
     }
 
     fun stopPlayback() {
+        lessonPlaybackGeneration++
         progressionJob?.cancel()
         progressionJob = null
         sheetPlaybackJob?.cancel()
         sheetPlaybackJob = null
+        lessonPlaybackJob?.cancel()
+        lessonPlaybackJob = null
         audioPlayer.stopAll()
-        _uiState.update { it.copy(isPlayingProgression = false, isPlayingSheet = false) }
+        _uiState.update { it.copy(isPlayingProgression = false, isPlayingSheet = false, isPlayingLessonExercise = false) }
     }
 
     // --- Lessons ---
@@ -861,9 +953,13 @@ class GuitarTrainerViewModel(
     }
 
     fun selectLesson(lessonId: String) {
+        if (LessonCatalog.allLessons.none { it.id == lessonId }) return
+        stopPlayback()
         _uiState.update {
             it.copy(
                 selectedLessonId = lessonId,
+                lessonExerciseStepIndex = 0,
+                lessonPracticeBpm = null,
                 activeQuizSelections = emptyMap(),
                 quizSubmitted = false,
             )
@@ -881,6 +977,9 @@ class GuitarTrainerViewModel(
             it.copy(
                 destination = targetDest,
                 workbenchMode = p.mode,
+                tuning = p.tuning,
+                lessonFretRange = p.fretRange,
+                positionZone = PositionZone.OPEN,
                 keySignature = p.keySignature,
                 scaleType = p.scaleType,
                 positionSystem = if (p.positionIndex == 0) PositionSystem.FULL_NECK
@@ -896,9 +995,103 @@ class GuitarTrainerViewModel(
                 selectedProgressionId = p.progressionId,
                 activeProgressionStep = 0,
                 selectedMidi = null,
+                selectedStringIndex = null,
+                selectedFret = null,
                 statusMessage = "Loaded Lesson ${lesson.number}: ${lesson.title}",
             )
         }
+    }
+
+    fun selectRightHandStyle(style: RightHandStyle) {
+        if (_uiState.value.rightHandStyle == style) return
+        stopPlayback()
+        _uiState.update { it.copy(rightHandStyle = style, lessonExerciseStepIndex = 0) }
+        persistRightHandStyle(style)
+    }
+
+    fun updateLessonPracticeBpm(bpm: Int) {
+        if (_uiState.value.isPlayingLessonExercise) stopPlayback()
+        _uiState.update { it.copy(lessonPracticeBpm = bpm.coerceIn(30, 160)) }
+    }
+
+    fun previewLessonPitch(midi: Int) {
+        val state = _uiState.value
+        if (!state.audioEnabled || state.activeLessonExercise.steps.none { step -> step.tones.any { it.midi == midi } }) return
+        stopPlayback()
+        audioPlayer.pluckNote(midi)
+    }
+
+    private fun playLessonStep(step: LessonExerciseStep) {
+        if (!_uiState.value.audioEnabled || step.tones.isEmpty()) return
+        val state = _uiState.value
+        val duration = (60_000.0 / (state.lessonPracticeBpm ?: state.activeLessonExercise.bpm).coerceIn(30, 240) * step.durationBeats).toLong().coerceAtLeast(1)
+        audioPlayer.playTimedPitches(step.tones.map { it.midi to duration })
+    }
+
+    fun selectLessonExerciseStep(index: Int, play: Boolean = true) {
+        stopPlayback()
+        val exercise = _uiState.value.activeLessonExercise
+        if (exercise.steps.isEmpty()) return
+        val chosen = index.coerceIn(0, exercise.steps.lastIndex)
+        _uiState.update { it.copy(lessonExerciseStepIndex = chosen) }
+        if (play) playLessonStep(exercise.steps[chosen])
+    }
+
+    fun toggleLessonExercisePlayback() {
+        if (_uiState.value.isPlayingLessonExercise) {
+            stopPlayback()
+            return
+        }
+        val exercise = _uiState.value.activeLessonExercise
+        if (!_uiState.value.audioEnabled || exercise.steps.isEmpty()) return
+        stopPlayback()
+        _uiState.update { it.copy(isPlayingLessonExercise = true, lessonExerciseStepIndex = 0) }
+        val generation = lessonPlaybackGeneration
+        lessonPlaybackJob = viewModelScope.launch {
+            try {
+                for ((index, step) in exercise.steps.withIndex()) {
+                    if (!isActive) break
+                    _uiState.update { it.copy(lessonExerciseStepIndex = index) }
+                    playLessonStep(step)
+                    delay((60_000.0 / (_uiState.value.lessonPracticeBpm ?: exercise.bpm).coerceIn(30, 240) * step.durationBeats).toLong().coerceAtLeast(1))
+                }
+            } finally {
+                if (generation == lessonPlaybackGeneration) _uiState.update { it.copy(isPlayingLessonExercise = false) }
+            }
+        }
+    }
+
+    /** Route a lesson to the corresponding ear or sight-reading practice
+     * without inheriting a previously selected tuning or key. */
+    fun startLessonDrill(lesson: Lesson, earMode: EarTrainingMode? = null) {
+        stopPlayback()
+        val beginner = lesson.tier == LessonTier.BEGINNER
+        _uiState.update {
+            it.copy(
+                destination = AppDestination.DRILL,
+                tuning = lesson.preset.tuning,
+                keySignature = lesson.preset.keySignature,
+                drillSubTab = if (earMode == null) DrillSubTab.SIGHT_READING else DrillSubTab.EAR_TRAINING,
+                earTrainingMode = earMode ?: it.earTrainingMode,
+                earDifficulty = when (lesson.tier) {
+                    LessonTier.BEGINNER -> EarTrainingDifficulty.BEGINNER
+                    LessonTier.EARLY_INTERMEDIATE, LessonTier.INTERMEDIATE -> EarTrainingDifficulty.INTERMEDIATE
+                    else -> EarTrainingDifficulty.ADVANCED
+                },
+                lessonDrillRange = lesson.preset.fretRange ?: if (beginner) 0..4 else if (lesson.tier == LessonTier.EARLY_INTERMEDIATE) 0..7 else 0..12,
+                lessonDrillPitchClasses = if (beginner) lesson.preset.scaleType.intervals.map { (lesson.preset.keySignature.rootPitchClass + it) % 12 }.toSet() else null,
+                lessonFretRange = null,
+                selectedMidi = null,
+                selectedStringIndex = null,
+                selectedFret = null,
+                statusMessage = "Practice: ${lesson.title}",
+            )
+        }
+        if (earMode == null) generateNextDrill() else generateNextEarQuestion(autoPlay = false)
+    }
+
+    fun resetLessonQuiz() {
+        _uiState.update { it.copy(activeQuizSelections = emptyMap(), quizSubmitted = false) }
     }
 
     fun selectQuizOption(questionIndex: Int, optionIndex: Int) {
@@ -926,11 +1119,11 @@ class GuitarTrainerViewModel(
         _uiState.update {
             it.copy(
                 quizSubmitted = true,
-                statusMessage = "Lesson ${lesson.number} quiz: $correct/$total ($scorePercent%)",
+                statusMessage = "Lesson ${lesson.number} quiz: $correct/$total ($scorePercent%)" + if (scorePercent >= 80) " · Complete" else " · Review and retry",
             )
         }
         viewModelScope.launch {
-            repository.recordLessonCompletion(lesson.id, scorePercent)
+            if (scorePercent >= 80) repository.recordLessonCompletion(lesson.id, scorePercent)
             repository.recordPracticeLog(
                 mode = "Lesson",
                 summary = "Lesson ${lesson.number}: ${lesson.title}",
@@ -946,6 +1139,11 @@ class GuitarTrainerViewModel(
         generateNextEarQuestion(autoPlay = true)
     }
 
+    fun selectEarDifficulty(difficulty: EarTrainingDifficulty) {
+        _uiState.update { it.copy(earDifficulty = difficulty) }
+        generateNextEarQuestion(autoPlay = false)
+    }
+
     fun generateNextEarQuestion(autoPlay: Boolean = true) {
         val state = _uiState.value
         val q = EarTrainingEngine.generateQuestion(
@@ -953,6 +1151,7 @@ class GuitarTrainerViewModel(
             keySignature = state.keySignature,
             tuning = state.tuning,
             random = random,
+            difficulty = state.earDifficulty,
         )
         _uiState.update {
             it.copy(
@@ -1014,8 +1213,15 @@ class GuitarTrainerViewModel(
 
     fun generateNextDrill() {
         val state = _uiState.value
-        val stringIdx = random.nextInt(state.tuning.openStringMidi.size)
-        val fret = random.nextInt(13)
+        val range = state.lessonDrillRange ?: 0..12
+        val pitchClasses = state.lessonDrillPitchClasses
+        val candidates = state.tuning.openStringMidi.indices.flatMap { string ->
+            range.filter { fret -> pitchClasses == null || state.tuning.midiAt(string, fret) % 12 in pitchClasses }
+                .map { fret -> FretPosition(string, fret) }
+        }
+        val target = candidates.randomOrNull(random) ?: FretPosition(0, range.first)
+        val stringIdx = target.stringIndex
+        val fret = target.fret
         val midi = state.tuning.midiAt(stringIdx, fret)
         val correctName = NoteSpelling.spellPitchClass(midi % 12, state.keySignature)
 
@@ -1179,10 +1385,12 @@ class GuitarTrainerViewModel(
     class Factory(
         private val repository: GuitarTrainerRepository,
         private val audioPlayer: GuitarAudioPlayer,
+        private val initialRightHandStyle: RightHandStyle = RightHandStyle.PICK,
+        private val persistRightHandStyle: (RightHandStyle) -> Unit = {},
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GuitarTrainerViewModel(repository, audioPlayer) as T
+            return GuitarTrainerViewModel(repository, audioPlayer, initialRightHandStyle = initialRightHandStyle, persistRightHandStyle = persistRightHandStyle) as T
         }
     }
 }

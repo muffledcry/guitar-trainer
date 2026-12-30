@@ -21,6 +21,7 @@ import androidx.window.layout.WindowInfoTracker
 import com.muffledcry.guitartrainer.audio.AndroidGuitarAudioPlayer
 import com.muffledcry.guitartrainer.data.GuitarTrainerDatabase
 import com.muffledcry.guitartrainer.data.RoomGuitarTrainerRepository
+import com.muffledcry.guitartrainer.domain.RightHandStyle
 import com.muffledcry.guitartrainer.ui.components.PracticeSheetPrinter
 import com.muffledcry.guitartrainer.ui.screens.GuitarTrainerApp
 import com.muffledcry.guitartrainer.ui.theme.GuitarTrainerTheme
@@ -35,7 +36,16 @@ class MainActivity : ComponentActivity() {
     private val viewModel: GuitarTrainerViewModel by viewModels {
         val db = GuitarTrainerDatabase.getInstance(applicationContext)
         val repo = RoomGuitarTrainerRepository(db.lessonProgressDao(), db.practiceLogDao())
-        GuitarTrainerViewModel.Factory(repo, AndroidGuitarAudioPlayer())
+        val practicePreferences = applicationContext.getSharedPreferences("practice_preferences", MODE_PRIVATE)
+        val initialStyle = RightHandStyle.entries.firstOrNull {
+            it.name == practicePreferences.getString("right_hand_style", null)
+        } ?: RightHandStyle.PICK
+        GuitarTrainerViewModel.Factory(repo, AndroidGuitarAudioPlayer(),
+            initialRightHandStyle = initialStyle,
+            persistRightHandStyle = { style ->
+                practicePreferences.edit().putString("right_hand_style", style.name).apply()
+            },
+        )
     }
 
     private val exportLauncher = registerForActivityResult(
@@ -71,12 +81,33 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            val content = withContext(Dispatchers.IO) {
-                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }
-            if (!content.isNullOrBlank()) {
-                val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Imported Sheet"
-                viewModel.importSheetMusic(content, name)
+            try {
+                val content = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        val limit = 4 * 1024 * 1024
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            require(bytes.size() + count <= limit) { "Score exceeds the 4 MiB import limit." }
+                            bytes.write(buffer, 0, count)
+                        }
+                        val raw = bytes.toByteArray()
+                        require(!(raw.size >= 2 && raw[0] == 0x50.toByte() && raw[1] == 0x4b.toByte())) {
+                            "Compressed MusicXML is not supported. Export uncompressed .musicxml first."
+                        }
+                        raw.toString(Charsets.UTF_8)
+                    }
+                }
+                if (!content.isNullOrBlank()) {
+                    val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Imported Sheet"
+                    viewModel.importSheetMusicAsync(content, name)
+                } else viewModel.reportSheetImportError("No score text could be read.")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                viewModel.reportSheetImportError(error.message ?: "The score could not be read.")
             }
         }
     }
@@ -125,6 +156,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onStop() {
+        viewModel.stopPlayback()
+        super.onStop()
     }
 
     override fun onProvideKeyboardShortcuts(

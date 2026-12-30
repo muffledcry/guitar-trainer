@@ -11,14 +11,25 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.exp
 import kotlin.random.Random
 
 interface GuitarAudioPlayer {
     fun pluckNote(midi: Int)
     fun playChord(midiNotes: List<Int>, arpeggiate: Boolean = false)
     fun playSequence(midiNotes: List<Int>, noteDurationMs: Long = 380L, onNoteActive: (Int?) -> Unit = {})
+    /** Simultaneous attacks with individual sounding lengths (milliseconds).
+     * Test/fallback players may delegate to existing note/chord playback. */
+    fun playTimedPitches(notes: List<Pair<Int, Long>>) {
+        if (notes.size == 1) pluckNote(notes[0].first)
+        else if (notes.isNotEmpty()) playChord(notes.map { it.first }, arpeggiate = false)
+    }
     fun stopAll()
     fun release()
 }
@@ -28,11 +39,24 @@ interface GuitarAudioPlayer {
  * Generates warm, natural-decaying PCM16 guitar samples without requiring external soundfonts.
  */
 object KarplusStrongSynthesizer {
-    const val SAMPLE_RATE = 22050
+    const val SAMPLE_RATE = 44100
 
     fun synthesizeNote(midi: Int, durationMs: Int = 850, gain: Float = 0.55f): ShortArray {
-        val freq = NoteSpelling.midiToFrequencyHz(midi).coerceIn(60.0, 2000.0)
-        val period = (SAMPLE_RATE / freq).roundToInt().coerceAtLeast(16)
+        val freq = NoteSpelling.midiToFrequencyHz(midi.coerceIn(0, 127))
+        // Scores may include pitches outside the guitar's fret range. Keep
+        // those exact MIDI frequencies audible (including extremes) instead
+        // of clamping the pitch to the plucked-string model's useful range.
+        if (midi !in 35..90) {
+            val samples = (SAMPLE_RATE * durationMs) / 1000
+            val fade = minOf(1200, (samples / 4).coerceAtLeast(1))
+            return ShortArray(samples) { i ->
+                val t = i.toDouble() / SAMPLE_RATE
+                val release = ((samples - i).toDouble() / fade).coerceAtMost(1.0)
+                (sin(2 * PI * freq * t) * exp(-t * 4.0) * release * gain * Short.MAX_VALUE)
+                    .toInt().coerceIn(-32768, 32767).toShort()
+            }
+        }
+        val period = (SAMPLE_RATE / freq).roundToInt().coerceAtLeast(3)
         val totalSamples = (SAMPLE_RATE * durationMs) / 1000
         val ring = FloatArray(period)
         val rng = Random(midi * 31 + period)
@@ -47,6 +71,7 @@ object KarplusStrongSynthesizer {
 
         val out = ShortArray(totalSamples)
         var idx = 0
+        val releaseSamples = minOf(1200, (totalSamples / 4).coerceAtLeast(1))
         val decay = 0.996f
         for (s in 0 until totalSamples) {
             val nextIdx = (idx + 1) % period
@@ -54,8 +79,8 @@ object KarplusStrongSynthesizer {
             ring[idx] = 0.5f * (sample + ring[nextIdx]) * decay
             idx = nextIdx
 
-            val fadeOut = if (s > totalSamples - 1200) {
-                (totalSamples - s).coerceAtLeast(0) / 1200f
+            val fadeOut = if (s > totalSamples - releaseSamples) {
+                (totalSamples - s).coerceAtLeast(0) / releaseSamples.toFloat()
             } else {
                 1f
             }
@@ -64,6 +89,23 @@ object KarplusStrongSynthesizer {
             out[s] = scaled.toInt().toShort()
         }
         return out
+    }
+
+    /** Zero-offset mix: chord pitches start at the same PCM sample and stop
+     * at their own notated length, unlike the strummed chord demo. */
+    fun synthesizeSimultaneous(notes: List<Pair<Int, Long>>): ShortArray {
+        if (notes.isEmpty()) return ShortArray(0)
+        require(notes.size <= 32) { "Too many simultaneous pitches" }
+        // A plucked guitar sample naturally decays to silence; cap very long
+        // tied sounds to keep memory bounded. Transport still uses exact time.
+        val lengths = notes.map { it.second.coerceIn(1, 30_000).toInt() }
+        val mix = FloatArray(SAMPLE_RATE * lengths.max() / 1000)
+        val gain = 0.80f / notes.size.coerceAtLeast(1)
+        notes.forEachIndexed { index, (midi, _) ->
+            val pcm = synthesizeNote(midi, lengths[index], gain)
+            pcm.forEachIndexed { sample, value -> mix[sample] += value.toFloat() }
+        }
+        return ShortArray(mix.size) { i -> mix[i].coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort() }
     }
 
     fun synthesizeStrum(midiNotes: List<Int>, strumDelayMs: Int = 32, durationMs: Int = 1150): ShortArray {
@@ -113,6 +155,15 @@ class AndroidGuitarAudioPlayer : GuitarAudioPlayer {
         }
     }
 
+    override fun playTimedPitches(notes: List<Pair<Int, Long>>) {
+        if (notes.isEmpty()) return
+        scope.launch {
+            val pcm = KarplusStrongSynthesizer.synthesizeSimultaneous(notes)
+            ensureActive()
+            playPcm(pcm)
+        }
+    }
+
     override fun playSequence(midiNotes: List<Int>, noteDurationMs: Long, onNoteActive: (Int?) -> Unit) {
         sequenceJob?.cancel()
         sequenceJob = scope.launch {
@@ -128,7 +179,8 @@ class AndroidGuitarAudioPlayer : GuitarAudioPlayer {
     }
 
     override fun stopAll() {
-        sequenceJob?.cancel()
+        // Also stop one-shot and timed score sounds, not just sequences.
+        scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
         sequenceJob = null
     }
 
@@ -137,16 +189,18 @@ class AndroidGuitarAudioPlayer : GuitarAudioPlayer {
         scope.cancel()
     }
 
-    private fun playPcm(pcm: ShortArray) {
+    private suspend fun playPcm(pcm: ShortArray) {
         if (pcm.isEmpty()) return
+        var track: AudioTrack? = null
         try {
+            coroutineContext.ensureActive()
             val minBuf = AudioTrack.getMinBufferSize(
                 KarplusStrongSynthesizer.SAMPLE_RATE,
                 AudioFormat.CHANNEL_OUT_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
             )
             val bufferBytes = maxOf(minBuf, pcm.size * 2)
-            val track = AudioTrack.Builder()
+            track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -164,13 +218,18 @@ class AndroidGuitarAudioPlayer : GuitarAudioPlayer {
                 .setBufferSizeInBytes(bufferBytes)
                 .build()
             track.write(pcm, 0, pcm.size)
+            coroutineContext.ensureActive()
             track.play()
-            val waitMs = (pcm.size * 1000L) / KarplusStrongSynthesizer.SAMPLE_RATE + 60L
-            Thread.sleep(waitMs)
-            track.stop()
-            track.release()
-        } catch (_: Throwable) {
+            delay((pcm.size * 1000L) / KarplusStrongSynthesizer.SAMPLE_RATE + 20L)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
             // Audio hardware unavailable (e.g. headless test environment)
+        } finally {
+            track?.let {
+                runCatching { it.stop() }
+                runCatching { it.release() }
+            }
         }
     }
 }
@@ -190,6 +249,12 @@ class NoOpGuitarAudioPlayer : GuitarAudioPlayer {
     override fun playSequence(midiNotes: List<Int>, noteDurationMs: Long, onNoteActive: (Int?) -> Unit) {
         playedNotes += midiNotes
         onNoteActive(midiNotes.lastOrNull())
+    }
+
+    val playedTimedPitches = mutableListOf<List<Pair<Int, Long>>>()
+    override fun playTimedPitches(notes: List<Pair<Int, Long>>) {
+        playedTimedPitches += notes.toList()
+        super.playTimedPitches(notes)
     }
 
     override fun stopAll() {}

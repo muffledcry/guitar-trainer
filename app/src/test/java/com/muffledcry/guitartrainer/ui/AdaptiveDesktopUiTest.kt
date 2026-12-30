@@ -53,12 +53,13 @@ class AdaptiveDesktopUiTest {
             }
         }
 
-        // All 5 navigation destinations visible on rail
+        // All 6 navigation destinations visible on rail
         composeRule.onNodeWithText("Explore").assertIsDisplayed()
         composeRule.onNodeWithText("Chords").assertIsDisplayed()
         composeRule.onNodeWithText("Lessons").assertIsDisplayed()
         composeRule.onNodeWithText("Sheet").assertIsDisplayed()
         composeRule.onNodeWithText("Drill").assertIsDisplayed()
+        composeRule.onNodeWithText("Tuner").assertIsDisplayed()
         composeRule.onNodeWithText("Random").assertIsDisplayed()
 
         // Fretboard & Musical Staff visible together
@@ -193,4 +194,15 @@ class AdaptiveDesktopUiTest {
         assertTrue(vm.uiState.value.masteryRound!!.feedback == null)
     }
 
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactTunerDestinationIsAccessibleWithoutStartingMicrophone() {
+        val vm = createViewModel()
+        composeRule.setContent { GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) } }
+        composeRule.onNodeWithText("Tuner").performClick()
+        composeRule.onNodeWithText("Guitar Tuner").assertIsDisplayed()
+        composeRule.onNodeWithText("Tuning preset").assertIsDisplayed()
+        assertTrue(vm.uiState.value.destination == com.muffledcry.guitartrainer.viewmodel.AppDestination.TUNER)
+    }
 }

@@ -1,14 +1,37 @@
 package com.muffledcry.guitartrainer.domain
 
 import kotlin.math.abs
+import kotlin.math.roundToLong
+
+/** One sounding pitch in a score frame. A sustained voice is not re-plucked. */
+data class SheetPitch(
+    val midi: Int,
+    val label: String,
+    val durationBeats: Float,
+    val attack: Boolean = true,
+    val stringIndex: Int? = null,
+    val fret: Int? = null,
+    /** Written note segment, distinct from a tied pitch's sounding length. */
+    val notatedBeats: Float = durationBeats,
+)
 
 data class SheetNoteEvent(
-    val midi: Int?, // null represents a rest
-    val durationBeats: Float,
+    val midi: Int?, // compatibility: lowest active pitch, null for rest
+    val durationBeats: Float, // quarter-note units until the next timeline boundary
     val label: String,
     val stringIndex: Int?,
     val fret: Int?,
-)
+    val pitches: List<SheetPitch> = midi?.let { listOf(SheetPitch(it, label, durationBeats, true, stringIndex, fret)) }.orEmpty(),
+    val onsetBeats: Float = 0f,
+    val measureNumber: Int = 1,
+    val measureStart: Boolean = false,
+    val tempoBpm: Float? = null,
+) {
+    val isRest: Boolean get() = pitches.isEmpty()
+    val isChord: Boolean get() = pitches.size > 1
+    val attacks: List<SheetPitch> get() = pitches.filter { it.attack }
+    val rhythmLabel: String get() = SheetRhythm.describe(durationBeats)
+}
 
 data class SheetPiece(
     val id: String,
@@ -21,7 +44,57 @@ data class SheetPiece(
     val tuning: GuitarTuning = GuitarTuning.STANDARD,
     val notes: List<SheetNoteEvent>,
     val isImported: Boolean = false,
-)
+    val notices: List<String> = emptyList(),
+) {
+    /** Preserve exact pitches/timing while changing only guitar positions. */
+    fun reFinger(tuning: GuitarTuning): SheetPiece =
+        if (this.tuning == tuning) this else copy(tuning = tuning, notes = GuitarFingeringAssigner.assignFrames(notes, keySignature, tuning))
+
+    fun effectiveBpm(eventIndex: Int, practiceBpm: Int): Double =
+        (notes.getOrNull(eventIndex)?.tempoBpm?.toDouble() ?: defaultBpm.toDouble()) * practiceBpm.coerceIn(30, 180) / defaultBpm.coerceAtLeast(1)
+
+    fun eventDurationMs(eventIndex: Int, practiceBpm: Int): Long =
+        (60_000.0 / effectiveBpm(eventIndex, practiceBpm) * (notes.getOrNull(eventIndex)?.durationBeats ?: 0f)).roundToLong().coerceAtLeast(1)
+
+    /** An attack can span several score frames (ties or a second voice). */
+    fun attackDurationMs(eventIndex: Int, pitch: SheetPitch, practiceBpm: Int): Long {
+        var remaining = pitch.durationBeats.toDouble()
+        var total = 0.0
+        for (index in eventIndex until notes.size) {
+            if (remaining <= 0.000001) break
+            val length = minOf(remaining, notes[index].durationBeats.toDouble())
+            total += length * 60_000.0 / effectiveBpm(index, practiceBpm)
+            remaining -= length
+        }
+        return total.roundToLong().coerceAtLeast(1)
+    }
+
+}
+
+object SheetRhythm {
+    data class Glyph(val baseBeats: Float, val dots: Int = 0, val triplet: Boolean = false)
+    private val names = listOf(
+        8f to "breve", 4f to "whole", 2f to "half", 1f to "quarter",
+        0.5f to "eighth", 0.25f to "sixteenth", 0.125f to "thirty-second", 0.0625f to "sixty-fourth",
+    )
+    fun glyph(beats: Float): Glyph {
+        for ((base, _) in names) for (dots in 0..3) {
+            val duration = base * (2f - 1f / (1 shl dots))
+            if (abs(beats - duration) < 0.0001f) return Glyph(base, dots)
+        }
+        for ((base, _) in names) if (abs(beats - base * 2f / 3f) < 0.0001f) return Glyph(base, triplet = true)
+        return Glyph(beats)
+    }
+    fun describe(beats: Float): String {
+        val glyph = glyph(beats)
+        val base = names.firstOrNull { it.first == glyph.baseBeats }?.second
+        if (base != null) {
+            val prefix = when (glyph.dots) { 1 -> "dotted "; 2 -> "double-dotted "; 3 -> "triple-dotted "; else -> "" }
+            return prefix + base + if (glyph.triplet) " triplet" else ""
+        }
+        return "%.3f".format(java.util.Locale.ROOT, beats).trimEnd('0').trimEnd('.') + " beats"
+    }
+}
 
 object GuitarFingeringAssigner {
     fun assignFingerings(
@@ -30,267 +103,75 @@ object GuitarFingeringAssigner {
         tuning: GuitarTuning = GuitarTuning.STANDARD,
         maxFret: Int = 15,
     ): List<SheetNoteEvent> {
+        var onset = 0f
+        val frames = rawNotes.map { (midi, beats) ->
+            SheetNoteEvent(midi, beats, midi?.let { NoteSpelling.spellPitchClassWithOctave(it, keySignature) } ?: "Rest", null, null,
+                onsetBeats = onset).also { onset += beats }
+        }
+        return assignFrames(frames, keySignature, tuning, maxFret)
+    }
+
+    fun assignFrames(
+        frames: List<SheetNoteEvent>, keySignature: KeySignature,
+        tuning: GuitarTuning = GuitarTuning.STANDARD, maxFret: Int = 15,
+    ): List<SheetNoteEvent> {
         var lastFret = 2
         var lastString = 3
-        return rawNotes.map { (midi, beats) ->
-            if (midi == null) {
-                SheetNoteEvent(null, beats, "Rest", null, null)
-            } else {
-                // Clamp into standard playable guitar range (E2=40 .. G5=79) by octave shift if needed
-                var playableMidi = midi
-                while (playableMidi < tuning.openStringMidi.first()) playableMidi += 12
-                while (playableMidi > tuning.openStringMidi.last() + maxFret) playableMidi -= 12
-
-                val candidates = tuning.findPositionsForMidi(playableMidi, maxFret)
-                val best = candidates.minByOrNull { pos ->
-                    val fretDist = if (pos.fret == 0) 1 else abs(pos.fret - lastFret)
-                    val stringDist = abs(pos.stringIndex - lastString)
-                    fretDist * 2 + stringDist + (pos.fret / 5)
+        var previous = emptyMap<Int, FretPosition>()
+        return frames.map { frame ->
+            val notes = frame.pitches.sortedBy { it.midi }
+            // Keep fingers on the same strings for continuing voices.
+            val held = notes.filterNot { it.attack }.mapNotNull { n -> previous[n.midi]?.let { n.midi to it } }.toMap()
+            val occupied = held.values.map { it.stringIndex }.toSet()
+            val new = notes.filter { it.midi !in held }.distinctBy { it.midi }
+            val candidates = new.associate { n -> n.midi to tuning.findPositionsForMidi(n.midi, maxFret).sortedBy {
+                abs(it.fret - lastFret) * 2 + abs(it.stringIndex - lastString) + it.fret / 5
+            } }
+            // At most six strings. Bound search: never transpose a score to fake playability.
+            var best = emptyMap<Int, FretPosition>()
+            var bestCost = Int.MAX_VALUE
+            var visited = 0
+            val chosen = mutableMapOf<Int, FretPosition>()
+            fun search(index: Int, used: Set<Int>, cost: Int) {
+                if (++visited > 30_000 || cost >= bestCost) return
+                if (index == new.size || used.size == 6) {
+                    val finalCost = cost + (new.size - chosen.size) * 1000
+                    val fretted = (held.values + chosen.values).map { it.fret }.filter { it > 0 }
+                    val span = if (fretted.isEmpty()) 0 else fretted.max() - fretted.min()
+                    val total = finalCost + span * span
+                    if (total < bestCost) { bestCost = total; best = chosen.toMap() }
+                    return
                 }
-                if (best != null) {
-                    lastFret = if (best.fret == 0) lastFret else best.fret
-                    lastString = best.stringIndex
+                val midi = new[index].midi
+                for (pos in candidates.getValue(midi).filter { it.stringIndex !in used }) {
+                    chosen[midi] = pos
+                    search(index + 1, used + pos.stringIndex, cost + abs(pos.fret - lastFret) + abs(pos.stringIndex - lastString))
+                    chosen.remove(midi)
                 }
-                SheetNoteEvent(
-                    midi = playableMidi,
-                    durationBeats = beats,
-                    label = NoteSpelling.spellPitchClassWithOctave(playableMidi, keySignature),
-                    stringIndex = best?.stringIndex,
-                    fret = best?.fret,
-                )
+                search(index + 1, used, cost)
             }
+            // Limit combinatorial depth for dense orchestral chords, retaining all pitches.
+            if (new.size <= 12) search(0, occupied, 0)
+            val mapped = held + best
+            previous = mapped
+            mapped.values.lastOrNull()?.let { lastString = it.stringIndex; if (it.fret > 0) lastFret = it.fret }
+            val pitches = notes.map { n ->
+                val pos = mapped[n.midi]
+                n.copy(label = NoteSpelling.spellPitchClassWithOctave(n.midi, keySignature), stringIndex = pos?.stringIndex, fret = pos?.fret)
+            }
+            val first = pitches.firstOrNull()
+            frame.copy(midi = first?.midi, label = pitches.joinToString(" + ") { it.label }.ifEmpty { "Rest" },
+                stringIndex = first?.stringIndex, fret = first?.fret, pitches = pitches)
         }
-    }
-}
-
-/**
- * Pure Kotlin ABC Notation parser (https://abcnotation.com/) supporting headers (T, C, M, L, Q, K)
- * and standard melodic bodies (accidentals ^ _ =, octaves , ', durations, rests z).
- * Guitar sounding pitches are mapped one octave below treble notation (8vb) so melodies sit naturally on guitar.
- */
-object AbcNotationParser {
-
-    private val LETTER_BASE_PC = mapOf(
-        'C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11
-    )
-
-    fun parse(
-        abcText: String,
-        id: String = "imported_${System.currentTimeMillis()}",
-        fallbackTitle: String = "Imported ABC Sheet",
-        era: String = "Imported",
-        isImported: Boolean = true,
-    ): SheetPiece {
-        var title = fallbackTitle
-        var composer = "Unknown"
-        var meter = "4/4"
-        var defaultUnitBeats = 0.5f // L:1/8 -> 0.5 quarter-note beats
-        var bpm = 96
-        var keySig = KeySignature.C_MAJOR
-        val bodyBuilder = StringBuilder()
-
-        abcText.lines().forEach { raw ->
-            val line = raw.substringBefore('%').trim()
-            if (line.isEmpty()) return@forEach
-            when {
-                line.startsWith("T:") -> title = line.drop(2).trim().ifEmpty { title }
-                line.startsWith("C:") -> composer = line.drop(2).trim().ifEmpty { composer }
-                line.startsWith("M:") -> meter = line.drop(2).trim().ifEmpty { meter }
-                line.startsWith("L:") -> {
-                    val parts = line.drop(2).trim().split("/")
-                    val num = parts.getOrNull(0)?.toFloatOrNull() ?: 1f
-                    val den = parts.getOrNull(1)?.toFloatOrNull() ?: 8f
-                    defaultUnitBeats = (num / den) * 4f
-                }
-                line.startsWith("Q:") -> {
-                    val numStr = line.drop(2).substringAfter('=', line.drop(2)).trim()
-                    bpm = numStr.toIntOrNull()?.coerceIn(30, 200) ?: bpm
-                }
-                line.startsWith("K:") -> keySig = parseKeySignature(line.drop(2).trim())
-                line.length >= 2 && line[1] == ':' && line[0].isLetter() -> Unit // ignore X:, R:, etc.
-                else -> bodyBuilder.append(' ').append(line)
-            }
-        }
-
-        val rawNotes = parseBody(bodyBuilder.toString(), keySig, defaultUnitBeats)
-        val assigned = GuitarFingeringAssigner.assignFingerings(rawNotes, keySig)
-
-        return SheetPiece(
-            id = id,
-            title = title,
-            composer = composer,
-            era = era,
-            keySignature = keySig,
-            timeSignature = meter,
-            defaultBpm = bpm,
-            notes = assigned,
-            isImported = isImported,
-        )
-    }
-
-    private fun parseKeySignature(token: String): KeySignature {
-        val clean = token.trim().replace("maj", "", ignoreCase = true)
-        return when (clean) {
-            "G", "Em" -> KeySignature.G_MAJOR
-            "D", "Bm" -> KeySignature.D_MAJOR
-            "A", "F#m" -> KeySignature.A_MAJOR
-            "E", "C#m" -> KeySignature.E_MAJOR
-            "B", "G#m" -> KeySignature.B_MAJOR
-            "F#", "D#m" -> KeySignature.F_SHARP_MAJOR
-            "F", "Dm" -> KeySignature.F_MAJOR
-            "Bb", "Gm" -> KeySignature.BB_MAJOR
-            "Eb", "Cm" -> KeySignature.EB_MAJOR
-            "Ab", "Fm" -> KeySignature.AB_MAJOR
-            "Db", "Bbm" -> KeySignature.DB_MAJOR
-            else -> KeySignature.C_MAJOR
-        }
-    }
-
-    private fun parseBody(body: String, keySig: KeySignature, unitBeats: Float): List<Pair<Int?, Float>> {
-        val out = mutableListOf<Pair<Int?, Float>>()
-        var i = 0
-        val n = body.length
-        while (i < n) {
-            val ch = body[i]
-            if (ch == 'z' || ch == 'Z') {
-                i++
-                val (mult, nextIdx) = parseDurationMultiplier(body, i)
-                i = nextIdx
-                out += null to (unitBeats * mult)
-                continue
-            }
-            // Accidental prefix
-            var explicitAlter: Int? = null
-            if (ch == '^' || ch == '_' || ch == '=') {
-                explicitAlter = when (ch) {
-                    '^' -> 1
-                    '_' -> -1
-                    else -> 0
-                }
-                i++
-                if (i >= n) break
-            }
-            val noteChar = body[i]
-            val upper = noteChar.uppercaseChar()
-            val basePc = LETTER_BASE_PC[upper]
-            if (basePc == null) {
-                i++
-                continue
-            }
-            i++
-            // ABC octave: C..B = written octave 4 (sounding guitar octave 3 = MIDI 48..59); c..b = written 5 (sounding 4 = 60..71)
-            var soundingOctave = if (noteChar.isLowerCase()) 4 else 3
-            while (i < n && (body[i] == '\'' || body[i] == ',')) {
-                if (body[i] == '\'') soundingOctave++
-                if (body[i] == ',') soundingOctave--
-                i++
-            }
-            val (mult, nextIdx) = parseDurationMultiplier(body, i)
-            i = nextIdx
-
-            val letterIdx = when (upper) {
-                'C' -> 0; 'D' -> 1; 'E' -> 2; 'F' -> 3; 'G' -> 4; 'A' -> 5; else -> 6
-            }
-            val alter = explicitAlter ?: when (keySig.alteredLetterAccidental[letterIdx]) {
-                Accidental.SHARP -> 1
-                Accidental.FLAT -> -1
-                else -> 0
-            }
-            val midi = (soundingOctave + 1) * 12 + basePc + alter
-            out += midi to (unitBeats * mult)
-        }
-        return out
-    }
-
-    private fun parseDurationMultiplier(s: String, start: Int): Pair<Float, Int> {
-        var i = start
-        val numStr = StringBuilder()
-        while (i < s.length && s[i].isDigit()) {
-            numStr.append(s[i])
-            i++
-        }
-        val num = numStr.toString().toFloatOrNull() ?: 1f
-        if (i < s.length && s[i] == '/') {
-            i++
-            val denStr = StringBuilder()
-            while (i < s.length && s[i].isDigit()) {
-                denStr.append(s[i])
-                i++
-            }
-            val den = denStr.toString().toFloatOrNull() ?: 2f
-            return (num / den) to i
-        }
-        return num to i
-    }
-}
-
-/**
- * Pure Kotlin MusicXML parser supporting standard <score-partwise> files (.musicxml / .xml).
- */
-object MusicXmlParser {
-
-    private val STEP_PC = mapOf("C" to 0, "D" to 2, "E" to 4, "F" to 5, "G" to 7, "A" to 9, "B" to 11)
-
-    fun parse(
-        xmlText: String,
-        id: String = "xml_${System.currentTimeMillis()}",
-        fallbackTitle: String = "Imported MusicXML",
-    ): SheetPiece {
-        val title = extractTag(xmlText, "movement-title")
-            ?: extractTag(xmlText, "work-title")
-            ?: fallbackTitle
-        val composer = Regex("""<creator[^>]*type="composer"[^>]*>([^<]+)</creator>""")
-            .find(xmlText)?.groupValues?.getOrNull(1)?.trim() ?: "Unknown"
-        val fifths = extractTag(xmlText, "fifths")?.toIntOrNull() ?: 0
-        val keySig = KeySignature.entries.firstOrNull { it.sharpCount == fifths } ?: KeySignature.C_MAJOR
-        val beats = extractTag(xmlText, "beats") ?: "4"
-        val beatType = extractTag(xmlText, "beat-type") ?: "4"
-        val divisions = extractTag(xmlText, "divisions")?.toFloatOrNull()?.coerceAtLeast(1f) ?: 1f
-
-        val rawNotes = mutableListOf<Pair<Int?, Float>>()
-        val noteBlocks = Regex("""<note\b[^>]*>(.*?)</note>""", RegexOption.DOT_MATCHES_ALL).findAll(xmlText)
-        for (match in noteBlocks) {
-            val block = match.groupValues[1]
-            // Skip secondary chord-stacked notes so melody stream stays linear for play-along
-            if (block.contains("<chord")) continue
-            val dur = (extractTag(block, "duration")?.toFloatOrNull() ?: divisions) / divisions
-            if (block.contains("<rest")) {
-                rawNotes += null to dur.coerceAtLeast(0.25f)
-            } else {
-                val step = extractTag(block, "step")?.uppercase() ?: continue
-                val alter = extractTag(block, "alter")?.toIntOrNull() ?: 0
-                val writtenOctave = extractTag(block, "octave")?.toIntOrNull() ?: 4
-                val soundingOctave = (writtenOctave - 1).coerceIn(2, 5) // Guitar 8vb
-                val pc = STEP_PC[step] ?: continue
-                val midi = (soundingOctave + 1) * 12 + pc + alter
-                rawNotes += midi to dur.coerceAtLeast(0.25f)
-            }
-        }
-
-        val assigned = GuitarFingeringAssigner.assignFingerings(rawNotes, keySig)
-        return SheetPiece(
-            id = id,
-            title = title,
-            composer = composer,
-            era = "Imported MusicXML",
-            keySignature = keySig,
-            timeSignature = "$beats/$beatType",
-            defaultBpm = 92,
-            notes = assigned,
-            isImported = true,
-        )
-    }
-
-    private fun extractTag(xml: String, tag: String): String? {
-        return Regex("""<$tag[^>]*>([^<]+)</$tag>""").find(xml)?.groupValues?.getOrNull(1)?.trim()
     }
 }
 
 object SheetMusicImporter {
     fun parseAuto(content: String, fileName: String = "Imported Sheet"): SheetPiece {
-        val trimmed = content.trim()
+        require(content.length <= 2_000_000) { "Sheet is too large (2 million character limit)." }
+        val trimmed = content.trim().trimStart('﻿')
         val cleanName = fileName.substringBeforeLast('.').ifBlank { "Imported Sheet" }
-        return if (trimmed.startsWith("<?xml") || trimmed.contains("<score-partwise") || trimmed.contains("<note")) {
+        return if (trimmed.startsWith("<")) {
             MusicXmlParser.parse(trimmed, fallbackTitle = cleanName)
         } else {
             AbcNotationParser.parse(trimmed, fallbackTitle = cleanName)
