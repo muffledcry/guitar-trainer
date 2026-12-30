@@ -205,4 +205,28 @@ class AdaptiveDesktopUiTest {
         composeRule.onNodeWithText("Tuning preset").assertIsDisplayed()
         assertTrue(vm.uiState.value.destination == com.muffledcry.guitartrainer.viewmodel.AppDestination.TUNER)
     }
+
+    @Test
+    @Config(qualifiers = "w700dp-h840dp")
+    fun foldableViewport_exposesA11yLabelsAndMin48dpTargets() {
+        val vm = createViewModel()
+        composeRule.setContent { GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) } }
+        composeRule.onNodeWithContentDescription("Keyboard Shortcuts (F1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Explore").assertIsDisplayed()
+        composeRule.onNodeWithText("Musical Staff (Treble 8vb)").assertIsDisplayed()
+
+        val density = composeRule.density.density
+        val minPx = 47.5f * density
+        val clickables = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        assertTrue("Expected interactive controls on foldable viewport", clickables.isNotEmpty())
+        clickables.forEach { node ->
+            val sz = node.size
+            if (sz.width > 0 && sz.height > 0) {
+                assertTrue(
+                    "Clickable node ${node.config} measured ${sz.width / density}dp x ${sz.height / density}dp (< 48dp)",
+                    sz.width >= minPx && sz.height >= minPx
+                )
+            }
+        }
+    }
 }

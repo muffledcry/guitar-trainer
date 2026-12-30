@@ -12,9 +12,9 @@ Tracking under **Milestone 3** (`v1.3.0 — Spaced Repetition, Hardening & Docs`
 ### Added
 - **Persistent spaced repetition for Fretboard Mastery** — [#10](https://github.com/muffledcry/guitar-trainer/issues/10): SM-2 style per-pitch review scheduling persisted in Room (`spaced_repetition` table via non-destructive `MIGRATION_1_2`), keyed by tuning, fret range, and mastery mode, with active-scope due counts shown in `FretboardMasteryPanel` and legacy v1 JSON snapshot compatibility.
 - **Transactional JSON progress import merge & deduplication** — [#11](https://github.com/muffledcry/guitar-trainer/issues/11): Added `ProgressSnapshotMerger` with schema/range validation, 2 MiB import bounds in `MainActivity`, Room `withTransaction` atomic writes, best-score/completion lesson merging, practice-log deduplication, spaced-repetition conflict resolution, explicit merge/error status messages, and BOM/oversize sheet parser tests.
+- **Lint cleanup & MainActivity / printer / foldable a11y tests** — [#12](https://github.com/muffledcry/guitar-trainer/issues/12): Resolved the remaining `ObsoleteSdkInt` resource warning by moving adaptive icons from `mipmap-anydpi-v26/` to `mipmap-anydpi/` (leaving 0 code/resource warnings; dependency catalog advisories remain intentionally pinned to Gradle `8.11.1` / Kotlin `2.1.20` / SDK 35). Added `MainActivityAndPrinterTest` (`onProvideKeyboardShortcuts`, `PracticeSheetPrinter` PDF output & cancellation) and a foldable `w700dp-h840dp` accessibility/48dp test in `AdaptiveDesktopUiTest`.
 
 ### Planned
-- Remaining lint warnings and `MainActivity` / `PracticeSheetPrinter` / accessibility tests — [#12](https://github.com/muffledcry/guitar-trainer/issues/12)
 - Standalone rhythm and metronome drill — [#13](https://github.com/muffledcry/guitar-trainer/issues/13)
 
 ## [1.3.0] — 2026-12-30 (`versionCode 4`)
