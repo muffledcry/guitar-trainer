@@ -30,6 +30,8 @@ interface GuitarAudioPlayer {
         if (notes.size == 1) pluckNote(notes[0].first)
         else if (notes.isNotEmpty()) playChord(notes.map { it.first }, arpeggiate = false)
     }
+    /** Short bounded acoustic metronome click (downbeat accent, main beat, or subdivision). */
+    fun playMetronomeClick(accent: Boolean, isBeat: Boolean) {}
     fun stopAll()
     fun release()
 }
@@ -132,11 +134,31 @@ object KarplusStrongSynthesizer {
             mix[i].coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
         }
     }
+
+    /** Generates a short, bounded percussive woodblock-style metronome click. */
+    fun synthesizeClick(frequencyHz: Double, durationMs: Int = 25, gain: Float = 0.65f): ShortArray {
+        val totalSamples = (SAMPLE_RATE * durationMs.coerceIn(10, 60)) / 1000
+        return ShortArray(totalSamples) { i ->
+            val t = i.toDouble() / SAMPLE_RATE
+            val attack = (i.toDouble() / 22.0).coerceAtMost(1.0)
+            val env = attack * exp(-t * 130.0)
+            val body = sin(2.0 * PI * frequencyHz * t) + 0.35 * sin(2.0 * PI * (frequencyHz * 2.15) * t)
+            (body * 0.72 * env * gain * Short.MAX_VALUE)
+                .toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+    }
 }
 
 class AndroidGuitarAudioPlayer : GuitarAudioPlayer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var sequenceJob: Job? = null
+    private var metronomeJob: Job? = null
+
+    private val accentClickPcm by lazy { KarplusStrongSynthesizer.synthesizeClick(1280.0, durationMs = 28, gain = 0.72f) }
+    private val beatClickPcm by lazy { KarplusStrongSynthesizer.synthesizeClick(880.0, durationMs = 24, gain = 0.56f) }
+    private val subClickPcm by lazy { KarplusStrongSynthesizer.synthesizeClick(640.0, durationMs = 18, gain = 0.36f) }
 
     override fun pluckNote(midi: Int) {
         scope.launch {
@@ -178,10 +200,24 @@ class AndroidGuitarAudioPlayer : GuitarAudioPlayer {
         }
     }
 
+    override fun playMetronomeClick(accent: Boolean, isBeat: Boolean) {
+        val pcm = when {
+            accent -> accentClickPcm
+            isBeat -> beatClickPcm
+            else -> subClickPcm
+        }
+        // Keep at most one short click active at a time (no unbounded track overlap).
+        metronomeJob?.cancel()
+        metronomeJob = scope.launch {
+            playPcm(pcm)
+        }
+    }
+
     override fun stopAll() {
-        // Also stop one-shot and timed score sounds, not just sequences.
+        // Also stop one-shot, metronome, and timed score sounds, not just sequences.
         scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
         sequenceJob = null
+        metronomeJob = null
     }
 
     override fun release() {
@@ -237,6 +273,11 @@ class AndroidGuitarAudioPlayer : GuitarAudioPlayer {
 class NoOpGuitarAudioPlayer : GuitarAudioPlayer {
     val playedNotes = mutableListOf<Int>()
     val playedChords = mutableListOf<List<Int>>()
+    val playedClicks = mutableListOf<Pair<Boolean, Boolean>>()
+
+    override fun playMetronomeClick(accent: Boolean, isBeat: Boolean) {
+        playedClicks += (accent to isBeat)
+    }
 
     override fun pluckNote(midi: Int) {
         playedNotes += midi

@@ -91,4 +91,54 @@ class ProgressSnapshotMergerTest {
             )
         )
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun validateSnapshot_rejectsIntMaxAttemptsOverflowAttack() {
+        ProgressSnapshotMerger.validateSnapshot(
+            ProgressSnapshot(
+                schemaVersion = 2,
+                lessons = emptyList(),
+                logs = emptyList(),
+                spacedRepetition = listOf(
+                    SpacedRepetitionEntity("STANDARD:0-5:STAFF_TO_FRET", 45, Int.MAX_VALUE, 0, 0, 0, 2.5f, 0L, 0L)
+                ),
+            )
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun validateSnapshot_rejectsExcessiveStreakAndIntervalAndInvalidScope() {
+        ProgressSnapshotMerger.validateSnapshot(
+            ProgressSnapshot(
+                schemaVersion = 2,
+                lessons = emptyList(),
+                logs = emptyList(),
+                spacedRepetition = listOf(
+                    SpacedRepetitionEntity("BAD_SCOPE", 45, 2, 1, 5, 999, 2.5f, 100L, 50L)
+                ),
+            )
+        )
+    }
+
+    @Test
+    fun scheduler_selectionWeightAndApplyReviewStayBoundedAtIntMax() {
+        val extreme = com.muffledcry.guitartrainer.domain.SpacedRepetitionCard(
+            scopeKey = "STANDARD:0-5:STAFF_TO_FRET",
+            midi = 45,
+            attempts = Int.MAX_VALUE,
+            correct = 0,
+            streak = 0,
+            intervalDays = 0,
+            easeFactor = 2.5f,
+            lastReviewedEpochMs = 0L,
+            nextReviewDueEpochMs = 0L,
+        )
+        val weight = com.muffledcry.guitartrainer.domain.SpacedRepetitionScheduler.selectionWeight(extreme, nowMs = 10_000L)
+        assertTrue("Expected positive bounded weight, got $weight", weight in 1..18)
+        val reviewed = com.muffledcry.guitartrainer.domain.SpacedRepetitionScheduler.applyReview(
+            extreme, extreme.scopeKey, extreme.midi, hit = false, nowMs = 10_000L
+        )
+        assertTrue(reviewed.attempts > 0)
+        assertEquals(0, reviewed.streak)
+    }
 }

@@ -229,4 +229,38 @@ class AdaptiveDesktopUiTest {
             }
         }
     }
+
+    @Test
+    @Config(qualifiers = "w860dp-h800dp")
+    fun rhythmSubTab_rendersMetronomeControlsAndSwitchesSubdivision() {
+        val vm = createViewModel()
+        composeRule.setContent { GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) } }
+        composeRule.onNodeWithText("Drill").performClick()
+        composeRule.onNodeWithText("Rhythm").performClick()
+        composeRule.onNodeWithText("Rhythm & Metronome Drill").assertIsDisplayed()
+        composeRule.onNodeWithText("Start Metronome").assertIsDisplayed()
+        composeRule.onNodeWithText("Tap Tempo").assertIsDisplayed()
+        composeRule.onNodeWithText("6/8").performScrollTo().performClick()
+        composeRule.onNodeWithText("×3").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(vm.uiState.value.rhythmTimeSignature == com.muffledcry.guitartrainer.domain.TimeSignature.SIX_EIGHT)
+        assertTrue(vm.uiState.value.rhythmSubdivision == com.muffledcry.guitartrainer.domain.RhythmSubdivision.THREE)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun narrowRhythmSevenEight_keepsAllSevenPulseIndicatorsVisible() {
+        val vm = createViewModel()
+        composeRule.setContent { GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) } }
+        composeRule.onNodeWithText("Drill").performClick()
+        composeRule.onNodeWithText("Rhythm").performClick()
+        composeRule.waitForIdle()
+        vm.selectRhythmTimeSignature(com.muffledcry.guitartrainer.domain.TimeSignature.SEVEN_EIGHT)
+        composeRule.waitForIdle()
+        assertTrue(vm.uiState.value.rhythmTimeSignature == com.muffledcry.guitartrainer.domain.TimeSignature.SEVEN_EIGHT)
+        composeRule.onNodeWithText("1•").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("3•").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("5•").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("7").performScrollTo().assertIsDisplayed()
+    }
 }
