@@ -169,7 +169,7 @@ object GuitarFingeringAssigner {
 object SheetMusicImporter {
     fun parseAuto(content: String, fileName: String = "Imported Sheet"): SheetPiece {
         require(content.length <= 2_000_000) { "Sheet is too large (2 million character limit)." }
-        val trimmed = content.trim().trimStart('﻿')
+        val trimmed = content.trim().trimStart('\uFEFF')
         val cleanName = fileName.substringBeforeLast('.').ifBlank { "Imported Sheet" }
         return if (trimmed.startsWith("<")) {
             MusicXmlParser.parse(trimmed, fallbackTitle = cleanName)
