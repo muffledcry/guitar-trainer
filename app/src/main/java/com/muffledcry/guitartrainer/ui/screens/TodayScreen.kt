@@ -1,5 +1,9 @@
 package com.muffledcry.guitartrainer.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,23 +23,28 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.muffledcry.guitartrainer.domain.LearnerGoal
 import com.muffledcry.guitartrainer.domain.PersonalSongCard
+import com.muffledcry.guitartrainer.domain.PracticeReminderScheduler
 import com.muffledcry.guitartrainer.domain.SessionStatus
 import com.muffledcry.guitartrainer.domain.StarterTaskMode
 import com.muffledcry.guitartrainer.domain.TodayPracticePlanner
+import com.muffledcry.guitartrainer.reminders.PracticeReminderPlatform
 import com.muffledcry.guitartrainer.ui.components.InstrumentContextHeader
 import com.muffledcry.guitartrainer.ui.components.StudioPrimaryAction
 import com.muffledcry.guitartrainer.ui.components.StudioStatusBanner
@@ -534,6 +543,8 @@ fun TodayScreen(
                     }
                 }
             }
+
+            OptionalReminderCard()
         }
     }
 
@@ -566,6 +577,136 @@ fun TodayScreen(
         } else {
             focusAndPlayColumn(Modifier.fillMaxWidth())
             planAndLibraryColumn(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OptionalReminderCard() {
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(PracticeReminderPlatform.load(context)) }
+    var scheduleOk by remember { mutableStateOf(true) }
+
+    val applySettings: (com.muffledcry.guitartrainer.domain.PracticeReminderSettings) -> Unit = { updated ->
+        val normalized = updated.normalized().copy(
+            permissionGranted = PracticeReminderPlatform.hasNotificationPermission(context),
+        )
+        settings = normalized
+        PracticeReminderPlatform.save(context, normalized)
+        scheduleOk = PracticeReminderPlatform.syncSchedule(context, normalized)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val next = settings.copy(enabled = true, permissionGranted = granted)
+        settings = next
+        PracticeReminderPlatform.save(context, next)
+        scheduleOk = if (granted) PracticeReminderPlatform.syncSchedule(context, next) else {
+            PracticeReminderPlatform.cancel(context)
+            true
+        }
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(StudioSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Local reminder (optional)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = PracticeReminderScheduler.statusSummary(settings, scheduleOk),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(if (expanded) "Hide" else "Configure")
+                }
+            }
+            if (expanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Enable gentle local reminder", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = settings.enabled,
+                        onCheckedChange = { wantEnabled ->
+                            if (wantEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !PracticeReminderPlatform.hasNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                applySettings(settings.copy(enabled = wantEnabled))
+                            }
+                        },
+                    )
+                }
+                Text("Preferred time", style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                ) {
+                    listOf(8, 12, 17, 19, 20).forEach { hr ->
+                        FilterChip(
+                            selected = settings.hour == hr,
+                            onClick = { applySettings(settings.copy(hour = hr, minute = 0)) },
+                            label = { Text("%02d:00".format(hr)) },
+                            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+                Text("Days", style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                ) {
+                    (1..7).forEach { isoDay ->
+                        val selected = isoDay in settings.daysOfWeek
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val nextDays = if (selected) settings.daysOfWeek - isoDay else settings.daysOfWeek + isoDay
+                                applySettings(settings.copy(daysOfWeek = nextDays))
+                            },
+                            label = { Text(PracticeReminderScheduler.dayLabel(isoDay)) },
+                            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+                Text("Quiet hours", style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                ) {
+                    listOf(21 to 7, 22 to 8, 23 to 9).forEach { (qs, qe) ->
+                        FilterChip(
+                            selected = settings.quietStartHour == qs && settings.quietEndHour == qe,
+                            onClick = { applySettings(settings.copy(quietStartHour = qs, quietEndHour = qe)) },
+                            label = { Text("%02d:00–%02d:00".format(qs, qe)) },
+                            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -507,4 +507,40 @@ class TodaySessionIntegrationTest {
         runCurrent()
         assertEquals(1, delegate.observePracticeLogs().first().size)
     }
+
+    @Test
+    fun repeatedDiscardCalls_coalesceToSingleClearOperation() = runTest {
+        val delegate = InMemoryGuitarTrainerRepository()
+        val clearStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseClear = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var clearCalls = 0
+        val countingRepo = object : com.muffledcry.guitartrainer.data.GuitarTrainerRepository by delegate {
+            override suspend fun clearTodaySession() {
+                clearCalls++
+                if (clearCalls == 1) {
+                    clearStarted.complete(Unit)
+                    releaseClear.await()
+                }
+                delegate.clearTodaySession()
+            }
+        }
+
+        val vm = GuitarTrainerViewModel(countingRepo, NoOpGuitarAudioPlayer(), Random(16))
+        runCurrent()
+        vm.startTodaySession()
+        runCurrent()
+
+        vm.discardTodaySession()
+        runCurrent()
+        clearStarted.await()
+        // Overlapping repeated New plan taps while discard is in flight must coalesce.
+        vm.discardTodaySession()
+        vm.discardTodaySession()
+        releaseClear.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, clearCalls)
+        assertEquals(SessionStatus.PROPOSED, vm.uiState.value.todaySessionStatus)
+        assertNull(delegate.observeTodaySession().first())
+    }
 }

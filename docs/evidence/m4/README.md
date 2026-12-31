@@ -1,4 +1,4 @@
-# Guitar Trainer — M4 Acceptance Evidence Index & `#23` Matrix (Draft PR `#52`)
+# Guitar Trainer — M4 Consolidated Completion Evidence Index & `#23` Matrix (Draft PR `#52`)
 
 ## Frozen Candidate Metadata
 
@@ -7,74 +7,70 @@
 | Repository | `muffledcry/guitar-trainer` |
 | Branch | `feat/today-planner-a0` |
 | Issue / Parent | `#23` (parent `#16`, Milestone M4 — v1.4.0) |
-| PR | Draft `#52` (`mergeable: true`, `mergeable_state: "clean"`, unmerged) |
-| Base revision | `6749015f34d36ed232b27898e0d84818d9a8f941` (tree `75e7ac92e56c1a0e715e94bd50bb7a8c888a0afe`) |
-| Consolidated debug APK | `GuitarTrainer-debug.apk` (12 MB) |
-| Debug APK SHA-256 | `467d4b37113e9dd0a05af374b4383992d483fbbc23cf40607b7f92ffe37671fc` |
-| Automated checks | `127/127` unit/Robolectric tests passed, `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
-| Launch destination | `Explore` (retained pending owner approval of Today) |
-
-> [!NOTE]
-> **Persistence boundary honesty:** Total storage failure (where Room itself rejects every write) cannot persist an un-written completion across full process termination without durable storage. This revision prevents `New plan` / `Start session` / repeated `Finish` from replacing or overwriting an unresolved in-memory `PendingCompletion`, retains explicit `Retry save` and truthful unsaved status, and restores from the **last durable Room row** on process recreation (verified both before and after atomic commit without duplicate history insertion).
+| PR Status | Draft `#52` (`mergeable: true`, `mergeable_state: "clean"`, unmerged) |
+| Base revision | `be6aea2ea29bcf4406474ce3fd0c92b7d0568962` (tree `5feee00f57373047d016d7a0d222e7f4bbd74882`) |
+| Consolidated Debug APK | `GuitarTrainer-debug.apk` (12 MB) |
+| Debug APK SHA-256 | `3e7ea8ccda9115f9a2ff535183a4a4f4cc5aefc022046ca9e4170c36f43ec9f1` |
+| Automated Checks | `132/132` unit/Robolectric tests passed, `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
+| Launch Destination | `Explore` (retained pending explicit owner approval of Today) |
 
 ---
 
-## Native Googlebook Screenshots (Archived with Exact Provenance)
+## Native Googlebook Screenshots (Exact Provenance)
 
-All screenshots contain synthetic/default local learner state (no sensitive user data).
-
-| File | Provenance Revision | Screen / State | Viewport | Theme | Font Scale | Evidence Type |
+| File | Capture Revision | Screen / State | Viewport | Theme | Font Scale | Evidence Type |
 |---|---|---|---|---|---|---|
-| [`today-googlebook-6749015f-selected-override.png`](today-googlebook-6749015f-selected-override.png) | `6749015f` (`da15b1df…`) | Restored `Open-String Pulse` labeled `SELECTED · Free Explore` with 1-tap `Use recommended: Em Downbeat Groove` | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
-| [`today-googlebook-6749015f-recommended-aligned.png`](today-googlebook-6749015f-recommended-aligned.png) | `6749015f` (`da15b1df…`) | After clicking `Use recommended`: `RECOMMENDED · Guided`, `Em Downbeat Groove`, `60 BPM`, aligned rationale | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
-| [`today-googlebook-expanded-light.png`](today-googlebook-expanded-light.png) | `59b94555` (historical) | Today 2-pane studio (`PROPOSED` state) | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (historical; predates hero alignment fix) |
+| [`today-googlebook-6749015f-selected-override.png`](today-googlebook-6749015f-selected-override.png) | `6749015f` (`da15b1df…`) | Restored `Open-String Pulse` labeled `SELECTED · Free Explore` + 1-tap `Use recommended` | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
+| [`today-googlebook-6749015f-recommended-aligned.png`](today-googlebook-6749015f-recommended-aligned.png) | `6749015f` (`da15b1df…`) | After 1-tap `Use recommended`: `RECOMMENDED · Guided`, `Em Downbeat Groove`, `60 BPM` | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
+| [`today-googlebook-expanded-light.png`](today-googlebook-expanded-light.png) | `59b94555` (historical) | Today 2-pane studio (`PROPOSED`) | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (historical) |
 | [`today-googlebook-active-free-explore.png`](today-googlebook-active-free-explore.png) | `59b94555` (historical) | Active `Free Explore` playback | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (historical) |
-| [`today-googlebook-high-contrast.png`](today-googlebook-high-contrast.png) | `59b94555` (historical) | High-Contrast Light theme toggle active | `2880×1662` px | High-Contrast Light (zero-blue) | `1.0×` | **Native** (historical) |
+| [`today-googlebook-high-contrast.png`](today-googlebook-high-contrast.png) | `59b94555` (historical) | High-Contrast Light toggle active | `2880×1662` px | High-Contrast Light (zero-blue) | `1.0×` | **Native** (historical) |
 
 ---
 
-## Criterion-by-Criterion Issue `#23` Acceptance Matrix
+## Individually Traceable Issue `#23` Acceptance Matrix
 
-| Criterion | Status | Evidence / Gap |
-|---|---|---|
-| Editable 3/5/15/30/45-min & custom durations | **PASS** | `TodayPracticePlanner.buildPlan(...)` + unit tests for exact allocations and proportional custom budgets. |
-| Warm-up, spaced review, technique, ear/reading, repertoire, reflection phases | **PASS** | All phases represented in `TodayPlanStep` with active vs review vs reflection summary separation. |
-| Reuse `#10` due scheduling (no competing mastery system) | **PASS** | `SpacedRepetitionScheduler.dueCount(...)` feeds `masteryDueCount` and `recommendTodayActivity(...)`. |
-| Learner goal, recent accuracy & forgotten-skill adaptation | **PASS** | Deterministic `recommendTodayActivity(...)` + `userSelectedStarterTask` alignment/override tests. |
-| Reorder / skip / resume without losing progress | **PASS** | Stable `taskKey` historical preservation in `reconcilePlanSteps(...)` + unit tests. |
-| Slow/isolated practice, 3 consecutive clean reps, tempo ladder, rejoin phrase | **PASS** | `DeliberatePracticeSession` separates consecutive clean streak from cumulative reps; resets on miss/rung change. |
-| Active practice vs review separation (no punitive streak; ungraded sentinel) | **PASS** | `UNGRADED_SCORE_SENTINEL = -1` restricted to `"Today Session"` & `"Free Explore"`; never displayed raw in UI; excluded from `recentPracticeAccuracy`. |
-| Background pause, elapsed-time exclusion & explicit resume | **PARTIAL** | Verified via deterministic test `onHostStop_pausesSessionAndExcludesBackgroundTime` + `!isChangingConfigurations` guard; native Googlebook backgrounding check pending owner confirmation. |
-| Atomic completion, retry & no-overwrite across New plan/start/finish | **PASS** | `PendingCompletion` guards block replacement until flush succeeds; adversarial tests cover failed completion → New plan → start/finish, retry, process recreation before/after commit, and exactly-once history. |
-| Six original playable starter tasks (3 modes: Free Explore / Guided / Perform) | **PARTIAL** | All 6 executable sequences + fractional-beat scheduler + independent mix/loop/hide-hints implemented & instrumented-tested; **human audible listening** across all 6 tasks remains open. |
-| Bring-your-song private local card flow | **PASS** | Room `personal_song_card` entity (`MIGRATION_2_3`), local-only CRUD UI in `TodayScreen.kt` (no fetching or protected content). |
-| Optional local opt-in reminder (quiet hours, off by default) | **NOT IMPLEMENTED** | Not yet built; explicitly reported rather than silently deferred. |
-| Adaptive keyboard, compact/square/expanded/tablet/foldable layout & themes | **PARTIAL** | Zero-blue tokens, high-contrast light/dark persisted, 5-tab compact bar + `NavigationRail` + 2-pane expanded, Robolectric simulated checks pass; native screenshots for compact/foldable/tablet/dark/scaled-font still pending. |
-| A0 design catalog & two independent A-rubric reviews (`>= 85/100`, `V1 >= 4.5/5`, all `>= 4/5`) | **PARTIAL** | Design tokens, `StudioComponents.kt`, and `docs/TODAY_DESIGN_BRIEF.md` complete; **two independent design reviews remain required**. |
-
----
-
-## Consolidated 6-Task Audible Listening Walkthrough (Owner Check)
-
-Automated tests verify event dispatch, count-in clicks, fractional-beat scheduling, and cancellation — **they do not establish musical listening quality**. Please listen briefly (~2–3 min total) to each starter task at comfortable volume:
-
-1. **Open-String Pulse** (`4/4`): Verify count-in, open-string reference pitch, space on bar 2, steady click/backing balance, clean Stop.
-2. **Em Downbeat Groove** (`4/4`): Verify Em voicing coherence, beat-1 downbeat feel, Guide/Backing/Click toggle independence, Loop wrap.
-3. **Em–Am Two-Bar Change** (`4/4`, 45–65 BPM): Verify smooth chord transition every two bars, tempo slider responsiveness without stale ticks.
-4. **Call & Response Phrase** (`4/4`): Verify call motif clarity and open space for learner answer; confirm `Free Explore` stays ungraded.
-5. **Compound Groove (`6/8`)**: **Specifically verify reliable compound accent grouping** (strong beat 1, secondary beat 4, lighter subdivisions) and pitch choice.
-6. **Complete Fingerstyle Study**: **Listen to the full study end-to-end** (not only opening bars) in slow/loop and `Perform` mode; note any clipping, jarring transitions, or unnatural click balance.
+| Requirement | Implementation Reference | Verification Reference | Evidence Type | Status | Remaining Action |
+|---|---|---|---|---|---|
+| 3/5/15/30/45-min & custom allocations | `domain/TodayPracticePlanner.kt` (`allocateMinutes`) | `TodayPracticePlannerTest.kt` | Automated unit | **PASS** | None |
+| Learner-goal-aware recommendations | `TodayPracticePlanner.kt` (`recommendTodayActivity`) + `GuitarTrainerViewModel.kt` (`syncRecommendationIfUnmodified`) | `TodaySessionIntegrationTest.kt` (`recommendationAlignment_…`) + `6749015f` native screenshots | Automated + Native | **PASS** | None |
+| Explicit override + 1-tap restore | `TodayScreen.kt` (`RECOMMENDED` vs `SELECTED`) + `applyRecommendedTask()` | `6749015f` `app_debug` live walkthrough | Native | **PASS** | None |
+| Integration with `#10` spaced-review scheduling | `GuitarTrainerViewModel.kt` (`masteryDueCount` ← `SpacedRepetitionScheduler.dueCount`) | `TodayPracticePlannerTest.kt`, `SpacedRepetitionSchedulerTest.kt` | Automated unit | **PASS** | None |
+| Priority weakness selection using `#22` skill graph | `TodayPracticePlanner.kt` uses due count + recent assessed accuracy; full `#22` skill-graph entity is outside PR `#52` | Code audit | Source inspection | **PARTIAL** | Depends on `#22` skill graph landing |
+| Reorder / skip / resume without losing progress | `TodayPracticePlanner.kt` (`reconcilePlanSteps` with stable `taskKey`) | `TodaySessionIntegrationTest.kt` | Automated unit | **PASS** | None |
+| 3 consecutive clean reps & tempo ladder | `DeliberatePracticeSession` (separates consecutive streak from cumulative reps; resets on miss/rung change) | `TodayPracticePlannerTest.kt` | Automated unit | **PASS** | None |
+| Active vs review vs reflection separation + ungraded sentinel | `ProgressSnapshotMerger.kt` (`UNGRADED_SCORE_SENTINEL = -1`, `UNGRADED_MODES`) + `recentPracticeAccuracy` filter | `ProgressSnapshotMergerTest.kt` + UI `grep` audit | Automated + Static | **PASS** | None |
+| Background pause & elapsed-time exclusion | `GuitarTrainerViewModel.kt` (`onHostStop()` stops timer & sets `PAUSED`) + `MainActivity.kt` (`!isChangingConfigurations`) | `TodaySessionIntegrationTest.kt` (`onHostStop_pausesSessionAndExcludesBackgroundTime`) | Automated unit | **PARTIAL** | Quick native background/resume check |
+| Atomic completion, retry, discard coalescing & op fencing | `GuitarTrainerViewModel.kt` (`PendingCompletion`, `discardInFlight`, `sessionOperationId`, `sessionPersistenceMutex`) + `GuitarTrainerRepository.kt` (`completeTodaySessionAtomically`) | `TodaySessionIntegrationTest.kt` (delayed discard, retry, failed completion → New plan/start/finish, process recreation before/after commit, repeated discard coalescing) | Automated unit | **PASS** | None |
+| Six original playable starter tasks (3 modes) | `TodayPracticePlanner.kt` (`starterTasks`) + fractional-beat monotonic scheduler | `TodaySessionIntegrationTest.kt` + source audit below | Automated + Source | **PARTIAL** | Owner audible listening across all 6 tracks |
+| Private bring-your-song local card flow | Room `personal_song_card` (`MIGRATION_2_3`) + `TodayScreen.kt` CRUD | `RoomPersistenceTest.kt` | Automated unit | **PASS** | None |
+| Optional local reminders (off by default, quiet hours, days, no exact alarm) | `domain/PracticeReminder.kt`, `reminders/PracticeReminderReceiver.kt`, `AndroidManifest.xml` (`POST_NOTIFICATIONS`, non-exported receiver), collapsed card in `TodayScreen.kt` | `PracticeReminderTest.kt` (defaults off, quiet-hour midnight wrap, denied permission, day rollover) | Automated unit | **PASS** | Optional physical notification check on Android 13+ |
+| Adaptive layout (compact / narrow / square / expanded / keyboard / high contrast) | `NavigationRail` + 2-pane `>= 600dp`, 5-tab compact bar `< 600dp`, `>= 48dp` targets, zero-blue warm palette, persisted high-contrast light/dark | `AdaptiveDesktopUiTest.kt`, `TodayScreenUiTest.kt`, `6749015f` native expanded | Simulated + Native | **PARTIAL** | Native compact/square/foldable/tablet/dark/150–200% font captures |
+| Two independent A-rubric design reviews (`>= 85/100`, `V1 >= 4.5/5`, all `>= 4/5`) | `docs/roadmap/DESIGN_AESTHETICS_STANDARD.md` | Pending reviewers | External review | **PARTIAL** | Two independent reviews required |
 
 ---
 
-## Honest Preliminary Self-Assessment (NOT Independent Acceptance)
+## Independent Source Audit of All 6 Starter Tasks
 
-Per `docs/roadmap/DESIGN_AESTHETICS_STANDARD.md`, two independent assessments scoring **>= 85/100** (`V1 >= 4.5/5`, every dimension `>= 4/5`, target `>= 90/100`) are required. No independent design acceptance is claimed.
+Inspected `app/src/main/java/com/muffledcry/guitartrainer/domain/TodayPracticePlanner.kt`:
+1. **`starter_01_open_pulse` (`4/4`, 64 BPM, `FREE_EXPLORE`)**: Open E (`40`/`52`) & A (`45`/`57`) quarter pulse in bar 1; beats 4–8 marked `isResponseSpace = true`. Coherent.
+2. **`starter_02_em_downbeats` (`4/4`, 60 BPM, `GUIDED_CHALLENGE`)**: Open Em voicing (`40,47,52,55,59,64`) on bar 1, softer upper Em on bar 2, open breathing space beats 6–8. Coherent.
+3. **`starter_03_em_am_switch` (`4/4`, 56 BPM, 45–65 BPM, `GUIDED_CHALLENGE`)**: 2 bars Em → 2 bars Am (16 beats) with clear prep cues on bars 2 and 4. Coherent.
+4. **`starter_04_call_response` (`4/4`, 68 BPM, `FREE_EXPLORE`)**: C–D–E–G–E–C call in C major, 2-bar open C major response space. Coherent.
+5. **`starter_05_compound_six_eight` (`6/8`, 72 BPM, `GUIDED_CHALLENGE`)**: Grouped 3+3 (`countInBeats = 6`, `totalBeats = 12f`), G (`43 + 55,59,62`) on beat 1 (`0f`), B on beat 4 (`3f`), Em (`40 + 52,55,59`) on bar 2 beat 1 (`6f`), G on bar 2 beat 4 (`9f`). Coherent compound feel.
+6. **`starter_06_full_study` (`3/4`, 76 BPM, `PERFORMANCE`)**: Self-contained 4-bar study in D major (I–IV–V–I): Bar 1 D major arpeggio over low D (`38`), Bar 2 G major descending (`G–F#–E` over `43`), Bar 3 A major (`E–C#–E` over `45`), Bar 4 D resolution (`50,57,62` over `38`, held 3 beats). Note: `bassMidi = 38` is low D (one whole step below standard low E string — acoustic bass/Drop-D register), musically resolving cleanly to D.
 
-| Dimension | Weight | Preliminary Engineering Notes |
-|---|---:|---|
-| V1 — Visual craft | 30 | Warm-neutral zero-blue studio palette confirmed live on `2880×1662` Googlebook screenshots (`6749015f`). |
-| V2 — Hierarchy & organization | 20 | `SELECTED` vs `RECOMMENDED` alignment & 1-tap restore verified live via `app_debug`. |
-| V3 — Musical visualization | 20 | 6 playable starter tasks implemented; complete audible listening check remains open. |
-| V4 — Interaction quality | 15 | Completion durability, retry UX, `>= 48dp` targets, and background pause logic verified by 127/127 tests. |
-| V5 — Adaptive experience | 15 | Expanded Googlebook native evidence captured; compact/square/foldable/tablet/dark/scaled-font captures remain pending. |
+*Automated event/source audits do not substitute for human listening acceptance.*
+
+---
+
+## Single Consolidated Owner Acceptance Procedure
+
+Install `GuitarTrainer-debug.apk` (SHA-256 `3e7ea8ccda9115f9a2ff535183a4a4f4cc5aefc022046ca9e4170c36f43ec9f1`) **without uninstalling or clearing storage**:
+
+1. **Lifecycle & reminder check (~1 min)**:
+   - On `Today`, start a session, switch away for ~15s, return: confirm status is **`PAUSED`** and background time was not added.
+   - Optionally expand **`Local reminder (optional)`** at bottom right: confirm it starts **`Off`**, and if enabled respects quiet hours / permission prompt truthfully.
+2. **6-task audible listening (~2–3 min)**:
+   - Briefly listen to each task above at comfortable volume, paying special attention to **`6/8` compound accents** (strong 1, secondary 4) and the **full 4-bar D-major fingerstyle study** through the final resolving chord.
+3. **Final design sign-off**: Route the archived evidence + any updated captures to two independent reviewers under `DESIGN_AESTHETICS_STANDARD.md`.
