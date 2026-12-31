@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "scope": "Owner-approved revision 3 planning gate; no actual grade or release authority from this file.",
+  "product": {
+    "weights": {
+      "D1": 18,
+      "D2": 16,
+      "D3": 14,
+      "D4": 14,
+      "D5": 12,
+      "D6": 8,
+      "D7": 6,
+      "D8": 7,
+      "D9": 5
+    },
+    "targets": {
+      "D1": 4.6,
+      "D2": 4.6,
+      "D3": 4.5,
+      "D4": 4.5,
+      "D5": 4.5,
+      "D6": 4.4,
+      "D7": 4.5,
+      "D8": 4.6,
+      "D9": 4
+    },
+    "target_total": 90.16,
+    "pass_total": 85,
+    "min_dimension": 3.5,
+    "min_specific": {
+      "D3": 4,
+      "D4": 4,
+      "D5": 4
+    },
+    "hard_gates": [
+      "original_four_stage_checks",
+      "independent_no_teacher_path",
+      "independent_no_mic_path",
+      "privacy",
+      "safety",
+      "rights_and_musical_quality",
+      "independent_learning_and_delayed_transfer",
+      "qualified_feedback_route_and_abstention",
+      "active_playing_persistence",
+      "actual_optional_human_review_and_ensemble",
+      "artifact_specific_native_and_content_evidence"
+    ]
+  },
+  "design": {
+    "weights": {
+      "V1": 30,
+      "V2": 20,
+      "V3": 20,
+      "V4": 15,
+      "V5": 15
+    },
+    "targets": {
+      "V1": 4.5,
+      "V2": 4.5,
+      "V3": 4.5,
+      "V4": 4.5,
+      "V5": 4.5
+    },
+    "target_total": 90,
+    "pass_total": 85,
+    "min_dimension": 4,
+    "min_specific": {
+      "V1": 4.5
+    },
+    "independent_reviewers_min": 2,
+    "hard_gates": [
+      "visual_identity_no_blue",
+      "actual_contrast_and_noncolor_status",
+      "touch_focus_keyboard_talkback",
+      "responsive_window_font_hinge_and_motion",
+      "musical_visual_accuracy_and_legibility",
+      "primary_task_navigation_and_state",
+      "truthful_permission_and_error_states",
+      "native_visual_capture_and_walkthrough",
+      "no_visual_blockers_owner_acceptance"
+    ]
+  },
+  "milestones": [
+    {
+      "key": "M4",
+      "umbrella": 16,
+      "children": [
+        22,
+        23,
+        24,
+        25,
+        35
+      ],
+      "slices": [
+        "A0",
+        "A1",
+        "A2"
+      ],
+      "design_gate_required": true,
+      "final_product_grade": false
+    },
+    {
+      "key": "M5",
+      "umbrella": 17,
+      "children": [
+        26,
+        27,
+        28,
+        29,
+        30
+      ],
+      "slices": [
+        "A3"
+      ],
+      "design_gate_required": true,
+      "final_product_grade": false
+    },
+    {
+      "key": "M6",
+      "umbrella": 18,
+      "children": [
+        31,
+        32,
+        33,
+        34
+      ],
+      "slices": [
+        "A4"
+      ],
+      "design_gate_required": true,
+      "final_product_grade": false
+    },
+    {
+      "key": "M7",
+      "umbrella": 19,
+      "children": [
+        36,
+        37,
+        38,
+        39
+      ],
+      "slices": [
+        "A5"
+      ],
+      "design_gate_required": true,
+      "final_product_grade": false
+    },
+    {
+      "key": "M8",
+      "umbrella": 20,
+      "children": [
+        40,
+        41,
+        42,
+        43
+      ],
+      "slices": [
+        "A6"
+      ],
+      "design_gate_required": true,
+      "final_product_grade": false
+    },
+    {
+      "key": "M9",
+      "umbrella": 21,
+      "children": [
+        44,
+        45,
+        46,
+        47
+      ],
+      "slices": [
+        "A7"
+      ],
+      "design_gate_required": true,
+      "final_product_grade": true
+    }
+  ],
+  "repertoire": {
+    "goal_family_count": 6,
+    "stage_minimum_choices": {
+      "Beginner": 3,
+      "Foundation": 3,
+      "Intermediate": 3,
+      "Advanced": 2,
+      "Mastery": 2
+    },
+    "total_choice_slots": 78,
+    "first_week_complete_tasks": 6,
+    "starter_lessons_floor": 12,
+    "starter_lessons_target": 30,
+    "content_batch_min": 2,
+    "content_batch_max": 3
+  },
+  "proposed_preregistered": {
+    "L1_positive_agreement_min_percent": 95,
+    "L1_supported_clean_recall_min_percent": 90,
+    "L1_false_confident_negative_max_percent": 1,
+    "L0_isolated_feedback_p95_ms": 250,
+    "L1_chord_settle_p95_ms": 350,
+    "Anchor_rendered_beat_p95_ms": 20,
+    "Follow_reacquire_max_bars": 2,
+    "Follow_initial_slew_max_percent_per_bar": 3,
+    "D2_primary_unseen_delay_days": 7,
+    "D2_target_standardized_effect": 0.4,
+    "active_play_check_days": [
+      7,
+      30,
+      90,
+      365
+    ]
+  }
+}
