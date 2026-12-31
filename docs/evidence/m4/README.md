@@ -1,61 +1,51 @@
-# Guitar Trainer — M4 Final Implementation Evidence Index & `#23` Matrix (Draft PR `#52`)
+# Guitar Trainer — M4 Skill Graph (`#22`) & Today (`#23`) Evidence Index (Draft PR `#52`)
 
-## Frozen Candidate Metadata
+## Engineering Checkpoint Metadata (No New Owner APK This Turn)
 
 | Field | Value |
 |---|---|
 | Repository | `muffledcry/guitar-trainer` |
 | Branch | `feat/today-planner-a0` |
-| Issue / Parent | `#23` (parent `#16`, Milestone M4 — v1.4.0); integrates minimal versioned `#22` `SkillGraph` |
-| PR Status | Draft `#52` (`mergeable: true`, `mergeable_state: "clean"`, unmerged) |
-| Base revision | `df47d6f133972ba914d11a22cf6a4fc602a09c16` (tree `053db891d634b50219237db7e73b9a5ec70d173c`) |
-| Consolidated Debug APK | `GuitarTrainer-debug.apk` (12 MB) |
-| Debug APK SHA-256 | `a2a7fa05108ec9cc30295f169ea2422f4980255c33ad02f7b3c8d27567c7de52` |
-| Automated Checks | `137/137` unit/Robolectric tests passed, `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
+| Issues | `#22` (Competency graph & placement) + `#23` (Today planner), parent `#16`, Milestone M4 |
+| PR Status | Draft `#52` (HOLD merge; unmerged) |
+| Base revision | `24b3749ad3a0b85267a62ff5ade4658dd9c39891` (tree `e7685d5bd4c0fdbedcdfaf71dc218978b17639b6`) |
+| Automated Checks | `145/145` unit/Robolectric tests passed, `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
+| Owner APK | Intentionally **not** rebuilt this engineering checkpoint (last owner APK: `a2a7fa05…` from `24b3749a`) |
 | Launch Destination | `Explore` (retained pending explicit owner approval of Today) |
 
 ---
 
-## Native Googlebook Screenshots (Exact Provenance)
+## Issue `#22` Implementation Matrix
 
-| File | Capture Revision | Screen / State | Viewport | Theme | Font Scale | Evidence Type |
-|---|---|---|---|---|---|---|
-| [`today-googlebook-6749015f-selected-override.png`](today-googlebook-6749015f-selected-override.png) | `6749015f` (`da15b1df…`) | Restored `Open-String Pulse` labeled `SELECTED · Free Explore` + 1-tap `Use recommended` | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
-| [`today-googlebook-6749015f-recommended-aligned.png`](today-googlebook-6749015f-recommended-aligned.png) | `6749015f` (`da15b1df…`) | After 1-tap `Use recommended`: `RECOMMENDED · Guided`, `Em Downbeat Groove`, `60 BPM` | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
-| [`today-googlebook-expanded-light.png`](today-googlebook-expanded-light.png) | `59b94555` (historical) | Today 2-pane studio (`PROPOSED`) | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (historical) |
-| [`today-googlebook-active-free-explore.png`](today-googlebook-active-free-explore.png) | `59b94555` (historical) | Active `Free Explore` playback | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (historical) |
-| [`today-googlebook-high-contrast.png`](today-googlebook-high-contrast.png) | `59b94555` (historical) | High-Contrast Light toggle active | `2880×1662` px | High-Contrast Light (zero-blue) | `1.0×` | **Native** (historical) |
+| `#22` Requirement | Implementation Reference | Verification Reference | Evidence Type | Status |
+|---|---|---|---|---|
+| Stable versioned skill IDs & explicit prerequisite DAG | `domain/SkillGraph.kt` (`GRAPH_VERSION = 1`, `INST.TUNE`, `READ.POS1`, `HARM.CHORD.OPEN`, `TECH.CHORD.SWITCH`, `EAR.DEGREE`, `TIME.COMPOUND`, `PERF.STUDY.D`) | `SkillGraphTest.validateGraph_realGraphIsAcyclicAndAllPrerequisitesExist` | Automated unit | **PASS** |
+| Missing prerequisite, duplicate ID & cycle validation | `SkillGraph.validateGraph(...)` (3-color DFS) | `SkillGraphTest.validateGraph_detectsMissingPrerequisitesDuplicatesAndCycles` | Automated unit | **PASS** |
+| Deterministic prerequisite traversal | `SkillGraph.topologicalOrder(...)` | `SkillGraphTest.topologicalOrder_placesPrerequisitesStrictlyBeforeDependents` | Automated unit | **PASS** |
+| Evidence-aware prerequisite evaluation (no lesson-count proxy) | `SkillGraph.missingPrerequisites(...)` (`UNKNOWN`/`INSUFFICIENT`/`STALE`/`NEEDS_WORK` block readiness) | `SkillGraphTest.unrelatedLessonCompletion_doesNotSatisfySkillPrerequisites`, `staleAndUnknownEvidence_neverSatisfyPrerequisites` | Automated unit | **PASS** |
+| Separate lesson completion from demonstrated readiness | `SkillEvidenceStatus.LESSON_ONLY` vs `DEMONSTRATED` | `SkillGraphTest.buildSkillEvidenceMap_distinguishesSpecificWeaknessesWithinSameMode` | Automated unit | **PASS** |
+| Granular skill-specific diagnostic evidence | `SkillGraph.buildSkillEvidenceMap(...)` (lesson IDs + summary keywords with colon delimiter + mode fallback) | `SkillGraphTest.buildSkillEvidenceMap_distinguishesSpecificWeaknessesWithinSameMode` | Automated unit | **PASS** |
+| Real `#10` spaced-review scope-to-skill mapping | `SkillGraph.skillIdForScopeKey(...)` (`STAFF_TO_FRET`/`STAFF_TO_NAME` → `READ.POS1`, `NAME_TO_FRET`/`FRET_TO_NAME` → `PERF.STUDY.D`, `EAR_TO_FRETBOARD` → `EAR.DEGREE`) | `SkillGraphTest.overdueSpacedReviews_mapToActualSkillIdentity_notHardcodedOpenChord` | Automated unit | **PASS** |
+| Goal & tuning compatibility | `SkillNode.goals`, `SkillNode.supportedTunings`, filtered in `diagnosePriorityWeakness` | `SkillGraphTest.allStarterTasksStayWithinStandardTuningRange` + `evaluatePlacement_…` | Automated unit | **PASS** |
+| Placement for beginners & experienced learners (no fabricated mastery) | `SkillGraph.evaluatePlacement(...)` + `GuitarTrainerViewModel.applySkillPlacement(...)` | `SkillGraphTest.evaluatePlacement_…` + `TodaySessionIntegrationTest.transferAndPlacement_…` | Automated unit | **PASS** |
+| Executable transfer & learning-cycle transitions | `LearningCycleStage` (`DIAGNOSE → ISOLATE → CLEAN_REPS → REJOIN_PHRASE → TRANSFER → RETENTION_CHECK`) + `launchTransferTask()` + `advanceLearningCycleStage()` | `TodaySessionIntegrationTest.transferAndPlacement_…` + `SkillGraphTest.recommendTodayActivity_…` | Automated unit | **PASS** |
+| Interactive placement & full 58-lesson skill-map UI | Engine & ViewModel ready; learner-facing placement dialog/graph screen not yet authored | Pending UI work | Not started | **PARTIAL** |
 
 ---
 
-## Individually Traceable Issue `#23` Acceptance Matrix
+## Native Googlebook Screenshots (Historical Provenance)
 
-| Requirement | Implementation Reference | Verification Reference | Evidence Type | Status | Remaining Action |
+| File | Capture Revision | Screen / State | Viewport | Theme | Evidence Type |
 |---|---|---|---|---|---|
-| 3/5/15/30/45-min & custom allocations | `domain/TodayPracticePlanner.kt` (`allocateMinutes`) | `TodayPracticePlannerTest.kt` | Automated unit | **PASS** | None |
-| Versioned `SkillGraph` priority weakness (`#22` prerequisite) | `domain/SkillGraph.kt` (`GRAPH_VERSION = 1`, prerequisite-enforcing `diagnosePriorityWeakness`) wired into `TodayPracticePlanner.recommendTodayActivity` + `GuitarTrainerViewModel.recentAccuracyByMode` | `SkillGraphTest.kt` (3 tests) + `TodaySessionIntegrationTest.kt` | Automated unit | **PASS** | None (full `#22` placement UI remains separate scope on `#22`) |
-| Learner-goal-aware recommendations & explicit override | `TodayScreen.kt` (`RECOMMENDED` vs `SELECTED` + `Use recommended`) + `syncRecommendationIfUnmodified()` | `TodaySessionIntegrationTest.kt` + `6749015f` native screenshots | Automated + Native | **PASS** | None |
-| Integration with `#10` spaced-review scheduling | `GuitarTrainerViewModel.kt` (`masteryDueCount` ← `SpacedRepetitionScheduler.dueCount`) | `SkillGraphTest.kt`, `SpacedRepetitionSchedulerTest.kt` | Automated unit | **PASS** | None |
-| Reorder / skip / resume without losing progress | `TodayPracticePlanner.kt` (`reconcilePlanSteps` with stable `taskKey`) | `TodaySessionIntegrationTest.kt` | Automated unit | **PASS** | None |
-| 3 consecutive clean reps & tempo ladder | `DeliberatePracticeSession` (separates consecutive streak from cumulative reps; resets on miss/rung change) | `TodayPracticePlannerTest.kt` | Automated unit | **PASS** | None |
-| Active vs review vs reflection separation + ungraded sentinel | `ProgressSnapshotMerger.kt` (`UNGRADED_SCORE_SENTINEL = -1`, `UNGRADED_MODES`) + `recentPracticeAccuracy` filter | `ProgressSnapshotMergerTest.kt` + UI static audit | Automated + Static | **PASS** | None |
-| Background pause & elapsed-time exclusion | `GuitarTrainerViewModel.kt` (`onHostStop()` stops timer & sets `PAUSED`) + `MainActivity.kt` (`!isChangingConfigurations`) | `TodaySessionIntegrationTest.kt` (`onHostStop_pausesSessionAndExcludesBackgroundTime`) | Automated unit | **PARTIAL** | Quick native background/resume check |
-| Atomic completion, retry, discard coalescing & op fencing | `GuitarTrainerViewModel.kt` (`PendingCompletion`, `discardInFlight`, `sessionOperationId`, `sessionPersistenceMutex`) + `GuitarTrainerRepository.kt` | `TodaySessionIntegrationTest.kt` (delayed discard, retry, failed completion → New plan/start/finish, process recreation before/after commit, repeated discard coalescing) | Automated unit | **PASS** | None |
-| Six original playable starter tasks (standard tuning playable) | `TodayPracticePlanner.kt` (`starter_06_full_study` updated to open D3 `midi = 50` in standard tuning) | `SkillGraphTest.allStarterTasksStayWithinStandardTuningRange` (MIDI >= 40) + `TodaySessionIntegrationTest.kt` | Automated unit | **PARTIAL** | Owner audible listening across all 6 tracks |
-| Private bring-your-song local card flow | Room `personal_song_card` (`MIGRATION_2_3`) + `TodayScreen.kt` CRUD | `RoomPersistenceTest.kt` | Automated unit | **PASS** | None |
-| Local reminders (absent vs empty days, delayed delivery revalidation, channel/app availability, `TIME_SET`/`TIMEZONE_CHANGED`) | `domain/PracticeReminder.kt`, `reminders/PracticeReminderReceiver.kt`, `AndroidManifest.xml`, `TodayScreen.kt` | `PracticeReminderTest.kt` (4 tests) + `PracticeReminderPlatformTest.kt` (2 Robolectric tests) | Automated + Robolectric | **PASS** | Device reboot requires user app launch (intentional — no `RECEIVE_BOOT_COMPLETED` / background service added) |
-| Adaptive layout (compact / narrow / square / expanded / keyboard / high contrast) | `NavigationRail` + 2-pane `>= 600dp`, 5-tab compact bar `< 600dp`, `>= 48dp` targets, zero-blue warm palette, persisted high-contrast light/dark | `AdaptiveDesktopUiTest.kt`, `TodayScreenUiTest.kt`, `6749015f` native expanded | Simulated + Native | **PARTIAL** | Native compact/square/foldable/tablet/dark/150%–200% font captures |
-| Two independent A-rubric design reviews (`>= 85/100`, `V1 >= 4.5/5`, all `>= 4/5`) | `docs/roadmap/DESIGN_AESTHETICS_STANDARD.md` | Pending external reviewers | External review | **PARTIAL** | Two independent reviews required |
+| [`today-googlebook-6749015f-selected-override.png`](today-googlebook-6749015f-selected-override.png) | `6749015f` (`da15b1df…`) | `SELECTED · Free Explore` + 1-tap `Use recommended` | `2880×1662` px | Light (zero-blue) | **Native** (Googlebook, `app_debug`) |
+| [`today-googlebook-6749015f-recommended-aligned.png`](today-googlebook-6749015f-recommended-aligned.png) | `6749015f` (`da15b1df…`) | `RECOMMENDED · Guided`, `Em Downbeat Groove`, `60 BPM` | `2880×1662` px | Light (zero-blue) | **Native** (Googlebook, `app_debug`) |
+| [`today-googlebook-expanded-light.png`](today-googlebook-expanded-light.png) | `59b94555` (historical) | Today 2-pane studio (`PROPOSED`) | `2880×1662` px | Light (zero-blue) | **Native** (historical) |
+| [`today-googlebook-active-free-explore.png`](today-googlebook-active-free-explore.png) | `59b94555` (historical) | Active `Free Explore` playback | `2880×1662` px | Light (zero-blue) | **Native** (historical) |
+| [`today-googlebook-high-contrast.png`](today-googlebook-high-contrast.png) | `59b94555` (historical) | High-Contrast Light toggle active | `2880×1662` px | High-Contrast Light | **Native** (historical) |
 
 ---
 
-## Single Consolidated Owner Acceptance Procedure
-
-Install `GuitarTrainer-debug.apk` (SHA-256 `a2a7fa05108ec9cc30295f169ea2422f4980255c33ad02f7b3c8d27567c7de52`) **without uninstalling or clearing storage**:
-
-1. **Lifecycle & reminder check (~1 min)**:
-   - On `Today`, start a session, switch away ~15s, return: confirm **`PAUSED`** and background time excluded.
-   - Optionally expand **`Local reminder (optional)`**: confirm it starts **`Off`**, respects quiet hours, and handles empty weekday selection and denied permission truthfully.
-2. **6-task audible listening (~2–3 min)**:
-   - Briefly listen to each starter task at comfortable volume, paying special attention to **`6/8` compound accents** (strong 1, secondary 4) and the **standard-tuning 4-bar D-major study** (open D3 bass) through the final resolving chord.
-3. **Final design sign-off**: Route the archived evidence + any updated captures to two independent reviewers under `DESIGN_AESTHETICS_STANDARD.md`.
+## Remaining Work Before Next Physical Qualification Candidate
+1. Author lightweight, approachable learner-facing **placement & transfer UI controls** wired to `applySkillPlacement(...)` and `launchTransferTask()` in `TodayScreen.kt`.
+2. Build **one** final qualification APK after that UI completes (avoiding intermediate APKs).
+3. Run physical Googlebook check (background pause, local reminders, 6-task audible listening), capture missing adaptive/theme/font screenshots, and complete **two independent A-rubric design reviews** (`>= 85/100`, `V1 >= 4.5/5`, all `>= 4/5`).

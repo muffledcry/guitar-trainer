@@ -39,7 +39,12 @@ import com.muffledcry.guitartrainer.domain.GuitarTuning
 import com.muffledcry.guitartrainer.domain.GuitaristStyleCatalog
 import com.muffledcry.guitartrainer.domain.GuitaristStyleProfile
 import com.muffledcry.guitartrainer.domain.KeySignature
+import com.muffledcry.guitartrainer.domain.LearningCycleStage
 import com.muffledcry.guitartrainer.domain.Lesson
+import com.muffledcry.guitartrainer.domain.PlacementResult
+import com.muffledcry.guitartrainer.domain.SkillEvidence
+import com.muffledcry.guitartrainer.domain.SkillGraph
+import com.muffledcry.guitartrainer.domain.SkillWeaknessDiagnosis
 import com.muffledcry.guitartrainer.domain.LessonCatalog
 import com.muffledcry.guitartrainer.domain.LessonExercises
 import com.muffledcry.guitartrainer.domain.LessonExerciseStep
@@ -221,6 +226,7 @@ data class GuitarTrainerUiState(
     val todayRestoredNotice: Boolean = false,
     val todayPersistenceError: String? = null,
     val hasPendingCompletionSave: Boolean = false,
+    val todayLearningCycleStage: LearningCycleStage = LearningCycleStage.DIAGNOSE,
     val todayGoal: LearnerGoal = LearnerGoal.GENERAL_FOUNDATION,
     val todaySessionMinutes: Int = 15,
     val todaySelectedStarterTaskId: String = TodayPracticePlanner.starterTasks.first().id,
@@ -484,6 +490,23 @@ data class GuitarTrainerUiState(
                 .mapValues { (_, logs) -> logs.take(3).map { it.scorePercent }.average().toInt() }
         }
 
+    val completedLessonIds: Set<String>
+        get() = lessonProgress.filterValues { it.completed }.keys
+
+    val skillEvidenceBySkill: Map<String, SkillEvidence>
+        get() = SkillGraph.buildSkillEvidenceMap(
+            completedLessonIds = completedLessonIds,
+            practiceLogs = practiceLogs,
+            spacedCards = spacedRepetitionCards,
+        )
+
+    val todaySkillDiagnosis: SkillWeaknessDiagnosis
+        get() = SkillGraph.diagnosePriorityWeakness(
+            goal = todayGoal,
+            evidenceBySkill = skillEvidenceBySkill,
+            tuning = tuning,
+        )
+
     val todayRecommendation: TodayRecommendation
         get() = TodayPracticePlanner.recommendTodayActivity(
             goal = todayGoal,
@@ -492,6 +515,7 @@ data class GuitarTrainerUiState(
             completedLessonsCount = completedLessonsCount,
             recentAccuracyPercent = recentPracticeAccuracy,
             recentAccuracyByMode = recentAccuracyByMode,
+            skillDiagnosis = todaySkillDiagnosis,
         )
 
     fun cardsForScope(config: MasteryConfig): Map<Int, SpacedRepetitionCard> {
@@ -1959,6 +1983,7 @@ class GuitarTrainerViewModel(
             )
             current.copy(
                 userSelectedStarterTask = false,
+                todayLearningCycleStage = rec.cycleStage,
                 todaySelectedStarterTaskId = task.id,
                 starterPlayBpm = rec.suggestedBpm,
                 starterPlayMode = rec.suggestedMode,
@@ -1970,6 +1995,51 @@ class GuitarTrainerViewModel(
             )
         }
         persistCurrentTodaySession()
+    }
+
+    /** Executes the #22/#23 transfer step by launching the unfamiliar related task with cues reduced. */
+    fun launchTransferTask() {
+        val transferId = _uiState.value.todayRecommendation.transferTaskId
+        selectStarterPlayTask(transferId)
+        selectStarterPlayMode(StarterTaskMode.PERFORMANCE)
+        updateStarterMix { it.copy(hideHints = true) }
+        _uiState.update {
+            it.copy(
+                todayLearningCycleStage = LearningCycleStage.TRANSFER,
+                statusMessage = "Transfer check: play this related unfamiliar exercise with cues reduced.",
+            )
+        }
+    }
+
+    fun advanceLearningCycleStage() {
+        val stages = LearningCycleStage.entries
+        _uiState.update { current ->
+            val nextIdx = (current.todayLearningCycleStage.ordinal + 1).coerceAtMost(stages.lastIndex)
+            current.copy(todayLearningCycleStage = stages[nextIdx])
+        }
+    }
+
+    /** Applies #22 placement without fabricating mastery evidence for skipped lessons. */
+    fun applySkillPlacement(probeResults: Map<String, Boolean>): PlacementResult {
+        val state = _uiState.value
+        val result = SkillGraph.evaluatePlacement(
+            goal = state.todayGoal,
+            probeResults = probeResults,
+            completedLessonIds = state.completedLessonIds,
+            tuning = state.tuning,
+        )
+        val targetNode = SkillGraph.byId(result.startingSkillId)
+        if (targetNode != null) {
+            selectStarterPlayTask(targetNode.linkedTaskId)
+            _uiState.update {
+                it.copy(
+                    userSelectedStarterTask = false,
+                    todayLearningCycleStage = LearningCycleStage.DIAGNOSE,
+                    statusMessage = "Placement: starting at ${targetNode.title}.",
+                )
+            }
+        }
+        return result
     }
 
     private fun buildTodaySessionEntity(state: GuitarTrainerUiState): TodaySessionEntity {

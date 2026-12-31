@@ -4,6 +4,7 @@ import com.muffledcry.guitartrainer.audio.NoOpGuitarAudioPlayer
 import com.muffledcry.guitartrainer.data.InMemoryGuitarTrainerRepository
 import com.muffledcry.guitartrainer.data.TodaySessionEntity
 import com.muffledcry.guitartrainer.domain.LearnerGoal
+import com.muffledcry.guitartrainer.domain.LearningCycleStage
 import com.muffledcry.guitartrainer.domain.RhythmClock
 import com.muffledcry.guitartrainer.domain.SessionStatus
 import com.muffledcry.guitartrainer.domain.StarterPlaybackMix
@@ -542,5 +543,35 @@ class TodaySessionIntegrationTest {
         assertEquals(1, clearCalls)
         assertEquals(SessionStatus.PROPOSED, vm.uiState.value.todaySessionStatus)
         assertNull(delegate.observeTodaySession().first())
+    }
+
+    @Test
+    fun transferAndPlacement_executeLearningCycleWithoutCorruptingMasteryEvidence() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(17))
+        runCurrent()
+        vm.selectTodayGoal(LearnerGoal.FINGERSTYLE_SOLO)
+
+        val placement = vm.applySkillPlacement(
+            mapOf(
+                "INST.TUNE" to true,
+                "READ.POS1" to true,
+                "HARM.CHORD.OPEN" to true,
+                "TIME.COMPOUND" to true,
+            )
+        )
+        assertEquals("PERF.STUDY.D", placement.startingSkillId)
+        assertEquals("starter_06_full_study", vm.uiState.value.todaySelectedStarterTaskId)
+        // Placement must NOT fabricate practice logs or lesson completions.
+        assertEquals(0, repo.observePracticeLogs().first().size)
+        assertEquals(0, vm.uiState.value.completedLessonsCount)
+
+        // Launching transfer selects the distinct related task in PERFORMANCE mode with hints reduced.
+        val expectedTransferId = vm.uiState.value.todayRecommendation.transferTaskId
+        vm.launchTransferTask()
+        assertEquals(expectedTransferId, vm.uiState.value.todaySelectedStarterTaskId)
+        assertEquals(LearningCycleStage.TRANSFER, vm.uiState.value.todayLearningCycleStage)
+        assertEquals(StarterTaskMode.PERFORMANCE, vm.uiState.value.starterPlayMode)
+        assertTrue(vm.uiState.value.starterMix.hideHints)
     }
 }

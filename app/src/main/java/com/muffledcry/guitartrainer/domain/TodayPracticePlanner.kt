@@ -151,6 +151,10 @@ data class TodayRecommendation(
     val suggestedBpm: Int,
     /** Suggested starting mode for the recommended task. */
     val suggestedMode: StarterTaskMode,
+    /** Related unfamiliar transfer task from SkillGraph (#22). */
+    val transferTaskId: String = taskId,
+    /** Current executable learning-cycle stage. */
+    val cycleStage: LearningCycleStage = LearningCycleStage.DIAGNOSE,
 )
 
 data class ActiveVsReviewSummary(
@@ -426,19 +430,11 @@ object TodayPracticePlanner {
         completedLessonsCount: Int,
         recentAccuracyPercent: Int?,
         recentAccuracyByMode: Map<String, Int> = emptyMap(),
+        skillDiagnosis: SkillWeaknessDiagnosis? = null,
     ): TodayRecommendation {
-        val weakness = if (recentAccuracyByMode.isNotEmpty()) {
-            SkillGraph.diagnosePriorityWeakness(
-                goal = goal,
-                completedLessonsCount = completedLessonsCount,
-                recentAccuracyByMode = recentAccuracyByMode,
-                dueReviewCount = dueReviewCount,
-            )
-        } else {
-            null
-        }
         val preferredTaskId = when {
-            weakness != null && recentAccuracyByMode.any { it.value in 0..79 } -> weakness.skill.linkedTaskId
+            skillDiagnosis != null && skillDiagnosis.cycleStage == LearningCycleStage.RETENTION_CHECK -> skillDiagnosis.skill.linkedTaskId
+            skillDiagnosis != null && skillDiagnosis.evidenceBasis.contains("logs:") -> skillDiagnosis.skill.linkedTaskId
             recentAccuracyPercent != null && recentAccuracyPercent < 65 -> "starter_02_em_downbeats"
             completedLessonsCount == 0 && totalMinutes <= 5 -> "starter_01_open_pulse"
             dueReviewCount >= 5 && totalMinutes >= 10 -> "starter_03_em_am_switch"
@@ -481,6 +477,7 @@ object TodayPracticePlanner {
             if (recentAccuracyPercent != null) add("recent assessed $recentAccuracyPercent%")
         }.joinToString(" · ").ifBlank { "New-learner baseline (no prior assessment recorded)" }
 
+        val transferId = skillDiagnosis?.skill?.transferTaskId ?: task.id
         return TodayRecommendation(
             taskId = task.id,
             headline = task.title,
@@ -488,6 +485,8 @@ object TodayPracticePlanner {
             evidenceBasis = evidence,
             suggestedBpm = suggestedBpm,
             suggestedMode = suggestedMode,
+            transferTaskId = transferId,
+            cycleStage = skillDiagnosis?.cycleStage ?: LearningCycleStage.DIAGNOSE,
         )
     }
 
