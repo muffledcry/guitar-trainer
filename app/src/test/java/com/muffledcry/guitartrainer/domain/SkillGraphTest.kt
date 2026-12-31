@@ -197,6 +197,25 @@ class SkillGraphTest {
     }
 
     @Test
+    fun evaluatePlacement_resolvesBlockedGoalTargetToEarliestActionablePrerequisite() {
+        // Without INST.TUNE satisfied, a FINGERSTYLE_SOLO goal must resolve to actionable INST.TUNE,
+        // never silently recommending blocked stage-2/3 nodes.
+        val blocked = SkillGraph.evaluatePlacement(
+            goal = LearnerGoal.FINGERSTYLE_SOLO,
+            probeResults = emptyMap(),
+            completedLessonIds = emptySet(),
+            nowMs = nowMs,
+        )
+        assertEquals("INST.TUNE", blocked.startingSkillId)
+        assertTrue(blocked.startingSkillId in blocked.readySkillIds)
+        assertTrue(TimeSignature.SIX_EIGHT.isCompound)
+        assertFalse(TimeSignature.FIVE_FOUR.isCompound)
+        assertFalse(TimeSignature.SEVEN_EIGHT.isCompound)
+        assertTrue(TimeSignature.FIVE_FOUR.isAsymmetric)
+        assertTrue(TimeSignature.SEVEN_EIGHT.isAsymmetric)
+    }
+
+    @Test
     fun allStarterTasksStayWithinStandardTuningRange() {
         val standardLowEMidi = 40
         TodayPracticePlanner.starterTasks.forEach { task ->

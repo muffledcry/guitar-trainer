@@ -38,6 +38,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.muffledcry.guitartrainer.domain.CycleStepOutcome
 import com.muffledcry.guitartrainer.domain.LearnerGoal
 import com.muffledcry.guitartrainer.domain.LearningCycleStage
 import com.muffledcry.guitartrainer.domain.PersonalSongCard
@@ -302,6 +303,33 @@ fun TodayScreen(
                             onClick = { viewModel.recordTodayRepetitionOutcome(clean = false) },
                             modifier = Modifier.weight(1f).defaultMinSize(minHeight = StudioSpacing.minTouchTarget),
                         ) { Text("Missed / reset") }
+                    }
+                    val stageOutcome = state.todayLearningCycleOutcomes[state.todayLearningCycleStage]
+                    Text(
+                        text = "Cycle stage: ${state.todayLearningCycleStage.label}" +
+                            (stageOutcome?.let { " · Last: ${it.label}" } ?: ""),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.advanceLearningCycleStage(CycleStepOutcome.LEARNER_CONFIRMED) },
+                            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = StudioSpacing.minTouchTarget),
+                        ) { Text("Confirm step") }
+                        OutlinedButton(
+                            onClick = { viewModel.advanceLearningCycleStage(CycleStepOutcome.REPEATED) },
+                            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = StudioSpacing.minTouchTarget),
+                        ) { Text("Repeat") }
+                        OutlinedButton(
+                            onClick = { viewModel.advanceLearningCycleStage(CycleStepOutcome.SKIPPED) },
+                            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = StudioSpacing.minTouchTarget),
+                        ) { Text("Skip") }
+                        OutlinedButton(
+                            onClick = { viewModel.advanceLearningCycleStage(CycleStepOutcome.DEFERRED) },
+                            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = StudioSpacing.minTouchTarget),
+                        ) { Text("Defer") }
                     }
                 }
             }

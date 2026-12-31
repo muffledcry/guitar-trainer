@@ -116,6 +116,7 @@ private data class TodaySessionPayload(
     val deliberate: DeliberatePracticeSession,
     val starterConfig: PersistedStarterConfig = PersistedStarterConfig(),
     val learningCycleStage: LearningCycleStage = LearningCycleStage.DIAGNOSE,
+    val learningCycleOutcomes: Map<LearningCycleStage, CycleStepOutcome> = emptyMap(),
 )
 
 enum class NoteLabelMode(val displayName: String) {
@@ -229,6 +230,7 @@ data class GuitarTrainerUiState(
     val todayPersistenceError: String? = null,
     val hasPendingCompletionSave: Boolean = false,
     val todayLearningCycleStage: LearningCycleStage = LearningCycleStage.DIAGNOSE,
+    val todayLearningCycleOutcomes: Map<LearningCycleStage, CycleStepOutcome> = emptyMap(),
     val todayGoal: LearnerGoal = LearnerGoal.GENERAL_FOUNDATION,
     val todaySessionMinutes: Int = 15,
     val todaySelectedStarterTaskId: String = TodayPracticePlanner.starterTasks.first().id,
@@ -586,8 +588,10 @@ class GuitarTrainerViewModel(
     private val rhythmTapTimesMs = mutableListOf<Long>()
     private var rhythmSessionId = 0L
     private var lastRhythmPulseNanos = -1L
-    private var earWindowCorrect = 0
-    private var drillWindowCorrect = 0
+    // Keyed by competency + scope so mixed question types / mode / tuning / key changes never bleed across windows.
+    private val earWindows = mutableMapOf<String, Pair<Int, Int>>()
+    private val drillWindows = mutableMapOf<String, Pair<Int, Int>>()
+    private var rhythmWindowCount = 0
     private var rhythmWindowOnBeat = 0
 
     init {
@@ -737,8 +741,16 @@ class GuitarTrainerViewModel(
         }
     }
 
+    private fun clearAssessmentWindows() {
+        earWindows.clear()
+        drillWindows.clear()
+        rhythmWindowCount = 0
+        rhythmWindowOnBeat = 0
+    }
+
     fun selectTuning(tuning: GuitarTuning) {
         stopPlayback()
+        clearAssessmentWindows()
         _uiState.update { it.copy(tuning = tuning, selectedPositionIndex = 0, selectedVoicingIndex = 0, lessonFretRange = null,
             selectedMidi = null, selectedStringIndex = null, selectedFret = null) }
         if (_uiState.value.destination == AppDestination.DRILL) {
@@ -1191,6 +1203,8 @@ class GuitarTrainerViewModel(
         if (wasRunning) {
             stopPlayback()
         }
+        rhythmWindowCount = 0
+        rhythmWindowOnBeat = 0
         _uiState.update { state ->
             val updated = update(state)
             updated.copy(rhythmCurrentStep = 0, rhythmMeasuresCompleted = 0)
@@ -1369,29 +1383,32 @@ class GuitarTrainerViewModel(
         val offsetMs = RhythmTrainer.measurePulseTimingOffsetMs(nowNanos, lastRhythmPulseNanos, pulseNanos)
         val onBeat = RhythmTrainer.isOnBeat(offsetMs)
         val label = RhythmTrainer.timingOffsetLabel(offsetMs)
-        val nextTapCount = state.rhythmTapCount + 1
+        val tapCountWindow = ++rhythmWindowCount
         if (onBeat) rhythmWindowOnBeat++
         _uiState.update {
             it.copy(
-                rhythmTapCount = nextTapCount,
+                rhythmTapCount = it.rhythmTapCount + 1,
                 rhythmOnBeatCount = if (onBeat) it.rhythmOnBeatCount + 1 else it.rhythmOnBeatCount,
                 rhythmTapFeedback = label,
             )
         }
-        if (nextTapCount % 8 == 0) {
+        if (tapCountWindow >= 8) {
             val windowHits = rhythmWindowOnBeat
+            rhythmWindowCount = 0
             rhythmWindowOnBeat = 0
             val pct = (windowHits * 100) / 8
-            val isCompound = state.rhythmTimeSignature in setOf(
-                TimeSignature.SIX_EIGHT,
-                TimeSignature.FIVE_FOUR,
-                TimeSignature.SEVEN_EIGHT,
-            )
-            val skillId = if (isCompound) "TIME.COMPOUND" else "TIME.PULSE"
+            val ts = state.rhythmTimeSignature
+            // Only true compound meter (6/8) maps to TIME.COMPOUND; asymmetric 5/4 & 7/8 stay distinct from compound.
+            val skillId = if (ts.isCompound) "TIME.COMPOUND" else "TIME.PULSE"
+            val meterKind = when {
+                ts.isCompound -> "Compound"
+                ts.isAsymmetric -> "Asymmetric"
+                else -> "Simple"
+            }
             viewModelScope.launch {
                 repository.recordPracticeLog(
                     mode = "Drill",
-                    summary = "[skill:$skillId] Rhythm tap window (${state.rhythmTimeSignature.label} · ${state.rhythmBpm} BPM · $windowHits/8)",
+                    summary = "[skill:$skillId] $meterKind rhythm tap window (${ts.label} · ${state.rhythmBpm} BPM · $windowHits/8)",
                     scorePercent = pct,
                 )
             }
@@ -1403,6 +1420,8 @@ class GuitarTrainerViewModel(
         stopPlayback()
         rhythmTapTimesMs.clear()
         lastRhythmPulseNanos = -1L
+        rhythmWindowCount = 0
+        rhythmWindowOnBeat = 0
         _uiState.update {
             it.copy(
                 rhythmCurrentStep = 0,
@@ -1662,7 +1681,10 @@ class GuitarTrainerViewModel(
         val nextTotal = state.earTotalCount + 1
         val nextCorrect = state.earCorrectCount + if (isCorrect) 1 else 0
         val nextStreak = if (isCorrect) state.earStreak + 1 else 0
-        if (isCorrect) earWindowCorrect++
+        val scopeKey = "${q.mode.name}|${state.earDifficulty.name}|${state.keySignature.name}|${state.tuning.name}"
+        val (prevWCount, prevWHits) = earWindows[scopeKey] ?: (0 to 0)
+        val wCount = prevWCount + 1
+        val wHits = prevWHits + if (isCorrect) 1 else 0
 
         _uiState.update {
             it.copy(
@@ -1674,17 +1696,18 @@ class GuitarTrainerViewModel(
             )
         }
 
-        if (nextTotal % 5 == 0) {
-            val windowHits = earWindowCorrect
-            earWindowCorrect = 0
-            val pct = (windowHits * 100) / 5
+        if (wCount >= 5) {
+            earWindows.remove(scopeKey)
+            val pct = (wHits * 100) / 5
             viewModelScope.launch {
                 repository.recordPracticeLog(
                     mode = "Ear Training",
-                    summary = "[skill:EAR.DEGREE] ${q.mode.label} (${state.keySignature.displayName} · $windowHits/5)",
+                    summary = "[skill:EAR.DEGREE] ${q.mode.label} (${state.earDifficulty.label} · ${state.keySignature.displayName} · $wHits/5)",
                     scorePercent = pct,
                 )
             }
+        } else {
+            earWindows[scopeKey] = wCount to wHits
         }
     }
 
@@ -1743,7 +1766,11 @@ class GuitarTrainerViewModel(
         val nextTotal = state.drillTotalCount + 1
         val nextCorrect = state.drillCorrectCount + if (isCorrect) 1 else 0
         val nextStreak = if (isCorrect) state.drillStreak + 1 else 0
-        if (isCorrect) drillWindowCorrect++
+        val skillId = if (drill.promptType == DrillPromptType.FIND_STAFF_NOTE) "READ.POS1" else "FRET.NAV"
+        val scopeKey = "$skillId|${state.tuning.name}|${state.keySignature.name}|${state.lessonDrillRange}"
+        val (prevWCount, prevWHits) = drillWindows[scopeKey] ?: (0 to 0)
+        val wCount = prevWCount + 1
+        val wHits = prevWHits + if (isCorrect) 1 else 0
 
         if (state.audioEnabled) {
             audioPlayer.pluckNote(drill.targetMidi)
@@ -1762,18 +1789,18 @@ class GuitarTrainerViewModel(
             )
         }
 
-        if (nextTotal % 5 == 0) {
-            val windowHits = drillWindowCorrect
-            drillWindowCorrect = 0
-            val pct = (windowHits * 100) / 5
-            val skillId = if (drill.promptType == DrillPromptType.FIND_STAFF_NOTE) "READ.POS1" else "FRET.NAV"
+        if (wCount >= 5) {
+            drillWindows.remove(scopeKey)
+            val pct = (wHits * 100) / 5
             viewModelScope.launch {
                 repository.recordPracticeLog(
                     mode = "Drill",
-                    summary = "[skill:$skillId] ${drill.promptType.label} (${state.keySignature.displayName} key · $windowHits/5)",
+                    summary = "[skill:$skillId] ${drill.promptType.label} (${state.keySignature.displayName} key · $wHits/5)",
                     scorePercent = pct,
                 )
             }
+        } else {
+            drillWindows[scopeKey] = wCount to wHits
         }
     }
 
@@ -1955,6 +1982,7 @@ class GuitarTrainerViewModel(
                     todayPlanSteps = restoredSteps.ifEmpty { current.todayPlanSteps },
                     todayDeliberateSession = payload.deliberate,
                     todayLearningCycleStage = payload.learningCycleStage,
+                    todayLearningCycleOutcomes = payload.learningCycleOutcomes,
                     todayElapsedSeconds = entity.elapsedSeconds.coerceAtLeast(0),
                     todayReflectionNote = entity.reflectionNote,
                     todayRestoredNotice = status == SessionStatus.ACTIVE || status == SessionStatus.PAUSED,
@@ -2034,8 +2062,9 @@ class GuitarTrainerViewModel(
         persistCurrentTodaySession()
     }
 
-    /** Executes the #22/#23 transfer step without overwriting an unresolved pending completion. */
+    /** Executes the #22/#23 transfer step without overwriting an active session or unresolved completion. */
     fun launchTransferTask() {
+        val state = _uiState.value
         if (pendingCompletion != null) {
             _uiState.update {
                 it.copy(
@@ -2045,7 +2074,13 @@ class GuitarTrainerViewModel(
             }
             return
         }
-        val transferId = _uiState.value.todayRecommendation.transferTaskId
+        if (state.todaySessionStatus == SessionStatus.ACTIVE) {
+            _uiState.update {
+                it.copy(statusMessage = "Pause or finish the active session before switching to a transfer exercise.")
+            }
+            return
+        }
+        val transferId = state.todayRecommendation.transferTaskId
         selectStarterPlayTask(transferId)
         selectStarterPlayMode(StarterTaskMode.PERFORMANCE)
         updateStarterMix { it.copy(hideHints = true) }
@@ -2058,29 +2093,49 @@ class GuitarTrainerViewModel(
         persistCurrentTodaySession()
     }
 
-    /** Evidence-aware deliberate-practice stage advancement (never fabricates mastery on skip/defer). */
+    /** Evidence-aware deliberate-practice stage advancement (never fabricates mastery on skip/defer/self-confirm). */
     fun advanceLearningCycleStage(outcome: CycleStepOutcome = CycleStepOutcome.COMPLETED_ACTION) {
         val state = _uiState.value
         val current = state.todayLearningCycleStage
-        if (outcome == CycleStepOutcome.COMPLETED_ACTION &&
+        val isCompletionOutcome = outcome == CycleStepOutcome.COMPLETED_ACTION || outcome == CycleStepOutcome.LEARNER_CONFIRMED
+        if (isCompletionOutcome &&
             current == LearningCycleStage.CLEAN_REPS &&
             !state.todayDeliberateSession.isReadyToRejoinPhrase
         ) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "Complete ${state.todayDeliberateSession.cleanRepsGoal} consecutive clean reps at current tempo first, or skip/defer.",
+                    statusMessage = "Complete ${state.todayDeliberateSession.cleanRepsGoal} consecutive clean reps at current tempo first, or repeat/skip/defer.",
                 )
             }
+            return
+        }
+        val updatedOutcomes = state.todayLearningCycleOutcomes + (current to outcome)
+        if (outcome == CycleStepOutcome.REPEATED) {
+            _uiState.update {
+                it.copy(
+                    todayLearningCycleOutcomes = updatedOutcomes,
+                    statusMessage = "Repeating ${current.label} — take your time.",
+                )
+            }
+            persistCurrentTodaySession()
             return
         }
         val stages = LearningCycleStage.entries
         val next = stages[(current.ordinal + 1).coerceAtMost(stages.lastIndex)]
         val msg = when (outcome) {
-            CycleStepOutcome.COMPLETED_ACTION -> "Advanced learning cycle to ${next.label}."
+            CycleStepOutcome.COMPLETED_ACTION -> "Completed ${current.label} — moved to ${next.label}."
+            CycleStepOutcome.LEARNER_CONFIRMED -> "Learner-confirmed ${current.label} — moved to ${next.label} (self-assessed, no mic)."
             CycleStepOutcome.SKIPPED -> "Skipped ${current.label} — moved to ${next.label} (no mastery recorded)."
             CycleStepOutcome.DEFERRED -> "Deferred ${current.label} — moved to ${next.label} (no mastery recorded)."
+            CycleStepOutcome.REPEATED -> "Repeating ${current.label}."
         }
-        _uiState.update { it.copy(todayLearningCycleStage = next, statusMessage = msg) }
+        _uiState.update {
+            it.copy(
+                todayLearningCycleStage = next,
+                todayLearningCycleOutcomes = updatedOutcomes,
+                statusMessage = msg,
+            )
+        }
         persistCurrentTodaySession()
     }
 
@@ -2118,6 +2173,7 @@ class GuitarTrainerViewModel(
                 mix = state.starterMix,
             ),
             learningCycleStage = state.todayLearningCycleStage,
+            learningCycleOutcomes = state.todayLearningCycleOutcomes,
         )
         return TodaySessionEntity(
             id = "current",

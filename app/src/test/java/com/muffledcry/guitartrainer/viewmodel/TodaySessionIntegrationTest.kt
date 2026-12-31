@@ -604,8 +604,8 @@ class TodaySessionIntegrationTest {
         val scores = logs.map { it.scorePercent }.sorted()
         assertEquals(listOf(20, 100), scores)
 
-        // Placement now incorporates assessed EAR.DEGREE weakness and does NOT mark unselected INST.TUNE=false as failed.
-        val placement = vm.applySkillPlacement(mapOf("INST.TUNE" to false))
+        // Placement now incorporates assessed EAR.DEGREE weakness and does NOT mark unselected READ.POS1=false as failed.
+        val placement = vm.applySkillPlacement(mapOf("INST.TUNE" to true, "READ.POS1" to false))
         assertEquals("EAR.DEGREE", placement.startingSkillId)
     }
 
@@ -638,5 +638,129 @@ class TodaySessionIntegrationTest {
         val vm2 = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(20))
         runCurrent()
         assertEquals(LearningCycleStage.TRANSFER, vm2.uiState.value.todayLearningCycleStage)
+    }
+
+    @Test
+    fun mixedReadingAndFretboardDrill_neverAttributesReadingHitsToFretboard() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(21))
+        runCurrent()
+
+        // Answer 4 FIND_STAFF_NOTE correctly, and 1 FIND_FRET_NOTE incorrectly LAST!
+        var staffDone = 0
+        while (staffDone < 4) {
+            vm.generateNextDrill()
+            val q = vm.uiState.value.currentDrill!!
+            if (q.promptType == DrillPromptType.FIND_STAFF_NOTE) {
+                vm.answerDrill(q.correctNoteName)
+                staffDone++
+            }
+        }
+        var fretMissed = false
+        while (!fretMissed) {
+            vm.generateNextDrill()
+            val q = vm.uiState.value.currentDrill!!
+            if (q.promptType == DrillPromptType.FIND_FRET_NOTE) {
+                val wrong = q.options.first { it != q.correctNoteName }
+                vm.answerDrill(wrong)
+                fretMissed = true
+            }
+        }
+        runCurrent()
+        // Mixed 4+1 MUST NOT log 80% FRET.NAV!
+        assertEquals(0, repo.observePracticeLogs().first().size)
+
+        // Complete 4 more FIND_FRET_NOTE correctly -> FRET.NAV logs exactly 80% (4/5), READ.POS1 still 0 logs.
+        var fretMore = 0
+        while (fretMore < 4) {
+            vm.generateNextDrill()
+            val q = vm.uiState.value.currentDrill!!
+            if (q.promptType == DrillPromptType.FIND_FRET_NOTE) {
+                vm.answerDrill(q.correctNoteName)
+                fretMore++
+            }
+        }
+        runCurrent()
+        val logs = repo.observePracticeLogs().first()
+        assertEquals(1, logs.size)
+        assertTrue(logs.single().summary.startsWith("[skill:FRET.NAV]"))
+        assertEquals(80, logs.single().scorePercent)
+    }
+
+    @Test
+    fun asymmetricSevenEightTapWindow_neverClassifiedAsCompound() = runTest {
+        var fakeNowNanos = 5_000_000_000L
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(
+            repository = repo,
+            audioPlayer = NoOpGuitarAudioPlayer(),
+            random = Random(22),
+            rhythmClock = RhythmClock { fakeNowNanos },
+        )
+        runCurrent()
+
+        vm.selectRhythmTimeSignature(com.muffledcry.guitartrainer.domain.TimeSignature.SEVEN_EIGHT)
+        vm.toggleRhythmPlayback()
+        runCurrent()
+
+        // Tap 8 on-beat pulses along the 7/8 timeline.
+        val stepMs = 250L // eighth-note at 120 BPM default
+        repeat(8) {
+            vm.tapRhythmBeat(fakeNowNanos)
+            fakeNowNanos += stepMs * 1_000_000L
+            advanceTimeBy(stepMs)
+            runCurrent()
+        }
+        vm.stopPlayback()
+        runCurrent()
+
+        val logs = repo.observePracticeLogs().first()
+        assertEquals(1, logs.size)
+        assertTrue(logs.single().summary.startsWith("[skill:TIME.PULSE] Asymmetric"))
+    }
+
+    @Test
+    fun learningCycle_persistsOutcomesRepeatSkipDefer_andBlocksTransferDuringActiveSession() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm1 = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(23))
+        runCurrent()
+
+        // REPEAT keeps current stage and records REPEATED.
+        vm1.advanceLearningCycleStage(com.muffledcry.guitartrainer.domain.CycleStepOutcome.REPEATED)
+        assertEquals(LearningCycleStage.DIAGNOSE, vm1.uiState.value.todayLearningCycleStage)
+        assertEquals(
+            com.muffledcry.guitartrainer.domain.CycleStepOutcome.REPEATED,
+            vm1.uiState.value.todayLearningCycleOutcomes[LearningCycleStage.DIAGNOSE],
+        )
+
+        // SKIP / DEFER advance cleanly without fabricating mastery logs.
+        vm1.advanceLearningCycleStage(com.muffledcry.guitartrainer.domain.CycleStepOutcome.SKIPPED)
+        assertEquals(LearningCycleStage.ISOLATE, vm1.uiState.value.todayLearningCycleStage)
+        vm1.advanceLearningCycleStage(com.muffledcry.guitartrainer.domain.CycleStepOutcome.DEFERRED)
+        assertEquals(LearningCycleStage.CLEAN_REPS, vm1.uiState.value.todayLearningCycleStage)
+        runCurrent()
+        assertEquals(0, repo.observePracticeLogs().first().size)
+
+        // Active session MUST block launchTransferTask() from overwriting selected task.
+        vm1.startTodaySession()
+        runCurrent()
+        val activeTaskBefore = vm1.uiState.value.todaySelectedStarterTaskId
+        vm1.launchTransferTask()
+        assertEquals(activeTaskBefore, vm1.uiState.value.todaySelectedStarterTaskId)
+        vm1.pauseTodaySession()
+        runCurrent()
+
+        // Process recreation restores stage AND outcomes map.
+        val vm2 = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(24))
+        runCurrent()
+        assertEquals(LearningCycleStage.CLEAN_REPS, vm2.uiState.value.todayLearningCycleStage)
+        assertEquals(
+            com.muffledcry.guitartrainer.domain.CycleStepOutcome.SKIPPED,
+            vm2.uiState.value.todayLearningCycleOutcomes[LearningCycleStage.DIAGNOSE],
+        )
+        assertEquals(
+            com.muffledcry.guitartrainer.domain.CycleStepOutcome.DEFERRED,
+            vm2.uiState.value.todayLearningCycleOutcomes[LearningCycleStage.ISOLATE],
+        )
     }
 }

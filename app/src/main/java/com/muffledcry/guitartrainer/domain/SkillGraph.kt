@@ -38,6 +38,8 @@ enum class LearningCycleStage(val label: String) {
 
 enum class CycleStepOutcome(val label: String) {
     COMPLETED_ACTION("Completed"),
+    LEARNER_CONFIRMED("Self-confirmed"),
+    REPEATED("Repeated"),
     SKIPPED("Skipped"),
     DEFERRED("Deferred"),
 }
@@ -793,7 +795,7 @@ object SkillGraph {
         val assessedWeak = compatible.firstOrNull { node ->
             goal in node.goals && baseEvidence[node.id]?.status == SkillEvidenceStatus.NEEDS_WORK
         }
-        val placementTarget = assessedWeak
+        val preferredTarget = assessedWeak
             ?: compatible.firstOrNull { node ->
                 val st = baseEvidence[node.id]?.status
                 goal in node.goals &&
@@ -806,11 +808,28 @@ object SkillGraph {
                 st != SkillEvidenceStatus.DEMONSTRATED && st != SkillEvidenceStatus.RETAINED && node.id !in selfReportedPassed
             }
             ?: compatible.last()
+        // For placement routing only, learner-declared SELF_REPORTED items provisionally unlock higher
+        // starting points so experienced learners aren't forced back to beginner lessons, while
+        // missingPrerequisiteIds & master evidence continue enforcing strict ReadinessPolicy.
+        fun isPlacementPrereqMet(prereqId: String): Boolean {
+            val ev = baseEvidence[prereqId] ?: return false
+            return ev.status == SkillEvidenceStatus.SELF_REPORTED ||
+                ev.status == SkillEvidenceStatus.DEMONSTRATED ||
+                ev.status == SkillEvidenceStatus.RETAINED ||
+                ev.status == SkillEvidenceStatus.LESSON_ONLY
+        }
+        fun earliestPlacementBlocker(node: SkillNode): SkillNode? {
+            val direct = node.prerequisites.firstOrNull { !isPlacementPrereqMet(it) } ?: return null
+            val prereqNode = byId(direct) ?: return null
+            return earliestPlacementBlocker(prereqNode) ?: prereqNode
+        }
+        val earliestPrereq = earliestPlacementBlocker(preferredTarget)
+        val placementTarget = earliestPrereq ?: preferredTarget
         // Actual readiness strictly reflects prerequisite satisfaction, not merely !selfReported.
         val ready = compatible
             .filter { node ->
                 val st = baseEvidence[node.id]?.status
-                missingPrerequisites(node, baseEvidence, nowMs).isEmpty() &&
+                node.prerequisites.all(::isPlacementPrereqMet) &&
                     st != SkillEvidenceStatus.DEMONSTRATED &&
                     st != SkillEvidenceStatus.RETAINED &&
                     node.id !in selfReportedPassed
@@ -826,6 +845,8 @@ object SkillGraph {
             }
             .map { it.id }
         val rationale = when {
+            earliestPrereq != null ->
+                "Start with '${earliestPrereq.title}' first to satisfy prerequisites for '${preferredTarget.title}' (or override manually)."
             assessedWeak != null ->
                 "Based on your recent assessed probe, focus first on '${assessedWeak.title}'."
             selfReportedPassed.isEmpty() && assessedEvidenceBySkill.isEmpty() ->
