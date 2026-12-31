@@ -87,6 +87,8 @@ data class PlacementResult(
     val missingPrerequisiteIds: List<String>,
     val skippedBeginnerIds: List<String>,
     val rationale: String,
+    val strictlyReadySkillIds: List<String> = readySkillIds,
+    val provisionalEligibleSkillIds: List<String> = emptyList(),
 )
 
 data class CurriculumCoverageReport(
@@ -808,58 +810,91 @@ object SkillGraph {
                 st != SkillEvidenceStatus.DEMONSTRATED && st != SkillEvidenceStatus.RETAINED && node.id !in selfReportedPassed
             }
             ?: compatible.last()
-        // For placement routing only, learner-declared SELF_REPORTED items provisionally unlock higher
-        // starting points so experienced learners aren't forced back to beginner lessons, while
-        // missingPrerequisiteIds & master evidence continue enforcing strict ReadinessPolicy.
-        fun isPlacementPrereqMet(prereqId: String): Boolean {
-            val ev = baseEvidence[prereqId] ?: return false
-            return ev.status == SkillEvidenceStatus.SELF_REPORTED ||
-                ev.status == SkillEvidenceStatus.DEMONSTRATED ||
-                ev.status == SkillEvidenceStatus.RETAINED ||
-                ev.status == SkillEvidenceStatus.LESSON_ONLY
+        // Strict readiness enforces each prerequisite's ReadinessPolicy.
+        // Provisional placement eligibility additionally accepts SELF_REPORTED (never LESSON_ONLY on
+        // DEMONSTRATED_ONLY prerequisites, and never NEEDS_WORK) so experienced learners can start
+        // higher without fabricating demonstrated mastery.
+        fun isStrictPrereqMet(prereqId: String): Boolean {
+            val prereqNode = byId(prereqId) ?: return false
+            return isPrerequisiteSatisfied(prereqNode, baseEvidence[prereqId], nowMs, DEFAULT_STALE_AFTER_MS)
         }
+        fun isProvisionalPrereqMet(prereqId: String): Boolean {
+            if (isStrictPrereqMet(prereqId)) return true
+            val ev = baseEvidence[prereqId] ?: return false
+            return ev.status == SkillEvidenceStatus.SELF_REPORTED
+        }
+        val visitedBlockers = mutableSetOf<String>()
         fun earliestPlacementBlocker(node: SkillNode): SkillNode? {
-            val direct = node.prerequisites.firstOrNull { !isPlacementPrereqMet(it) } ?: return null
-            val prereqNode = byId(direct) ?: return null
-            return earliestPlacementBlocker(prereqNode) ?: prereqNode
+            if (!visitedBlockers.add(node.id)) return null
+            val direct = node.prerequisites.filter { !isProvisionalPrereqMet(it) }.sorted()
+            for (prereqId in direct) {
+                val prereqNode = byId(prereqId) ?: continue
+                val deeper = earliestPlacementBlocker(prereqNode)
+                if (deeper != null) return deeper
+                if (tuning in prereqNode.supportedTunings) return prereqNode
+            }
+            return null
         }
         val earliestPrereq = earliestPlacementBlocker(preferredTarget)
-        val placementTarget = earliestPrereq ?: preferredTarget
-        // Actual readiness strictly reflects prerequisite satisfaction, not merely !selfReported.
-        val ready = compatible
+        val placementTarget = earliestPrereq?.takeIf { tuning in it.supportedTunings } ?: preferredTarget
+        val strictlyReady = compatible
             .filter { node ->
                 val st = baseEvidence[node.id]?.status
-                node.prerequisites.all(::isPlacementPrereqMet) &&
+                node.prerequisites.all(::isStrictPrereqMet) &&
                     st != SkillEvidenceStatus.DEMONSTRATED &&
                     st != SkillEvidenceStatus.RETAINED &&
-                    node.id !in selfReportedPassed
+                    st != SkillEvidenceStatus.SELF_REPORTED
             }
+            .map { it.id }
+        val strictlyReadySet = strictlyReady.toSet()
+        val provisionalEligible = compatible
+            .filter { node ->
+                val st = baseEvidence[node.id]?.status
+                node.id !in strictlyReadySet &&
+                    node.prerequisites.all(::isProvisionalPrereqMet) &&
+                    st != SkillEvidenceStatus.DEMONSTRATED &&
+                    st != SkillEvidenceStatus.RETAINED &&
+                    st != SkillEvidenceStatus.SELF_REPORTED
+            }
+            .map { it.id }
+        val provisionalSet = provisionalEligible.toSet()
+        val ready = compatible
+            .filter { it.id in strictlyReadySet || it.id in provisionalSet }
             .map { it.id }
         val skipped = compatible
             .filter { node ->
+                val st = baseEvidence[node.id]?.status
                 node.stage == 1 && (
-                    node.id in selfReportedPassed ||
-                        baseEvidence[node.id]?.status == SkillEvidenceStatus.DEMONSTRATED ||
-                        baseEvidence[node.id]?.status == SkillEvidenceStatus.RETAINED
+                    (node.id in selfReportedPassed && st != SkillEvidenceStatus.NEEDS_WORK) ||
+                        st == SkillEvidenceStatus.DEMONSTRATED ||
+                        st == SkillEvidenceStatus.RETAINED
                     )
             }
             .map { it.id }
+        val missingForTarget = missingPrerequisites(placementTarget, baseEvidence, nowMs)
+        val isProvisionalTarget = placementTarget.id in provisionalSet || missingForTarget.isNotEmpty()
         val rationale = when {
+            earliestPrereq != null && isProvisionalTarget ->
+                "Provisional placement at '${earliestPrereq.title}' (self-reported items remain distinct from demonstrated mastery) to satisfy prerequisites for '${preferredTarget.title}' (or override manually)."
             earliestPrereq != null ->
-                "Start with '${earliestPrereq.title}' first to satisfy prerequisites for '${preferredTarget.title}' (or override manually)."
+                "Strict readiness requires starting at '${earliestPrereq.title}' first to satisfy prerequisites for '${preferredTarget.title}' (or override manually)."
             assessedWeak != null ->
                 "Based on your recent assessed probe, focus first on '${assessedWeak.title}'."
             selfReportedPassed.isEmpty() && assessedEvidenceBySkill.isEmpty() ->
-                "Starting cleanly at '${placementTarget.title}' (no prior assessment or self-report)."
+                "Strictly ready at '${placementTarget.title}' (no prior assessment or self-report)."
+            isProvisionalTarget ->
+                "Provisionally eligible for '${placementTarget.title}' based on self-reported familiarity; self-reported items remain distinct from demonstrated mastery."
             else ->
-                "Based on your assessed evidence and self-reported background, start at '${placementTarget.title}'. Self-reported items remain distinct from demonstrated mastery."
+                "Strictly ready for '${placementTarget.title}' based on verified prerequisite evidence."
         }
         return PlacementResult(
             startingSkillId = placementTarget.id,
             readySkillIds = ready,
-            missingPrerequisiteIds = missingPrerequisites(placementTarget, baseEvidence, nowMs),
+            missingPrerequisiteIds = missingForTarget,
             skippedBeginnerIds = skipped,
             rationale = rationale,
+            strictlyReadySkillIds = strictlyReady,
+            provisionalEligibleSkillIds = provisionalEligible,
         )
     }
 }

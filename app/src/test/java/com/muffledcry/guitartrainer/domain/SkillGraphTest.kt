@@ -216,6 +216,96 @@ class SkillGraphTest {
     }
 
     @Test
+    fun evaluatePlacement_lessonOnlyOnDemonstratedOnlyPrereqRemainsStrictlyUnmet() {
+        val result = SkillGraph.evaluatePlacement(
+            goal = LearnerGoal.GENERAL_FOUNDATION,
+            probeResults = emptyMap(),
+            completedLessonIds = setOf("lesson_01_open_strings", "lesson_02_natural_notes"),
+            nowMs = nowMs,
+        )
+        assertTrue("READ.POS1" in result.strictlyReadySkillIds)
+        assertFalse("FRET.NAV" in result.strictlyReadySkillIds)
+        assertFalse("FRET.NAV" in result.provisionalEligibleSkillIds)
+        assertFalse("FRET.NAV" in result.readySkillIds)
+    }
+
+    @Test
+    fun evaluatePlacement_lessonOnlyOnLessonOrDemonstratedPrereqIsSatisfied() {
+        val result = SkillGraph.evaluatePlacement(
+            goal = LearnerGoal.SONGS_AND_STRUM,
+            probeResults = emptyMap(),
+            completedLessonIds = setOf("lesson_01_open_strings", "lesson_rh_foundations"),
+            nowMs = nowMs,
+        )
+        assertTrue("HARM.CHORD.OPEN" in result.strictlyReadySkillIds)
+        assertTrue("HARM.CHORD.OPEN" in result.readySkillIds)
+        assertFalse("HARM.CHORD.OPEN" in result.provisionalEligibleSkillIds)
+    }
+
+    @Test
+    fun evaluatePlacement_selfReportPermitsProvisionalPlacementWithoutChangingMastery() {
+        val result = SkillGraph.evaluatePlacement(
+            goal = LearnerGoal.FINGERSTYLE_SOLO,
+            probeResults = mapOf("INST.TUNE" to true, "READ.POS1" to true),
+            completedLessonIds = emptySet(),
+            nowMs = nowMs,
+        )
+        assertTrue("FRET.NAV" in result.provisionalEligibleSkillIds)
+        assertTrue("FRET.NAV" in result.readySkillIds)
+        assertFalse("FRET.NAV" in result.strictlyReadySkillIds)
+        assertTrue(result.rationale.contains("provisional", ignoreCase = true) || result.rationale.contains("self-report", ignoreCase = true))
+        val unassessedMap = SkillGraph.buildSkillEvidenceMap(emptySet(), emptyList(), emptyList(), nowMs)
+        assertFalse(unassessedMap["INST.TUNE"]?.status == SkillEvidenceStatus.DEMONSTRATED)
+        assertFalse(unassessedMap["READ.POS1"]?.status == SkillEvidenceStatus.DEMONSTRATED)
+    }
+
+    @Test
+    fun evaluatePlacement_failedAssessmentNotOverriddenBySelfReport() {
+        val assessed = mapOf(
+            "READ.POS1" to SkillEvidence(
+                skillId = "READ.POS1",
+                status = SkillEvidenceStatus.NEEDS_WORK,
+                attempts = 3,
+                lastEvidenceEpochMs = nowMs,
+                source = "assessed_drill",
+            ),
+        )
+        val result = SkillGraph.evaluatePlacement(
+            goal = LearnerGoal.GENERAL_FOUNDATION,
+            probeResults = mapOf("INST.TUNE" to true, "READ.POS1" to true),
+            completedLessonIds = emptySet(),
+            nowMs = nowMs,
+            assessedEvidenceBySkill = assessed,
+        )
+        assertEquals("READ.POS1", result.startingSkillId)
+        assertFalse("FRET.NAV" in result.strictlyReadySkillIds)
+        assertFalse("FRET.NAV" in result.provisionalEligibleSkillIds)
+        assertFalse("FRET.NAV" in result.readySkillIds)
+        assertFalse("READ.POS1" in result.skippedBeginnerIds)
+    }
+
+    @Test
+    fun evaluatePlacement_recursiveResolutionSelectsActionableTuningCompatibleSkill() {
+        val assessed = mapOf(
+            "INST.TUNE" to SkillEvidence("INST.TUNE", SkillEvidenceStatus.DEMONSTRATED, attempts = 2, lastEvidenceEpochMs = nowMs, source = "assessed"),
+            "READ.POS1" to SkillEvidence("READ.POS1", SkillEvidenceStatus.DEMONSTRATED, attempts = 2, lastEvidenceEpochMs = nowMs, source = "assessed"),
+            "PERF.REPERTOIRE" to SkillEvidence("PERF.REPERTOIRE", SkillEvidenceStatus.NEEDS_WORK, attempts = 2, lastEvidenceEpochMs = nowMs, source = "assessed"),
+        )
+        val result = SkillGraph.evaluatePlacement(
+            goal = LearnerGoal.FINGERSTYLE_SOLO,
+            probeResults = emptyMap(),
+            completedLessonIds = emptySet(),
+            tuning = GuitarTuning.DROP_D,
+            nowMs = nowMs,
+            assessedEvidenceBySkill = assessed,
+        )
+        val chosen = SkillGraph.byId(result.startingSkillId)!!
+        assertTrue(GuitarTuning.DROP_D in chosen.supportedTunings)
+        assertTrue(result.startingSkillId in result.readySkillIds)
+        assertTrue(result.missingPrerequisiteIds.isEmpty())
+    }
+
+    @Test
     fun allStarterTasksStayWithinStandardTuningRange() {
         val standardLowEMidi = 40
         TodayPracticePlanner.starterTasks.forEach { task ->

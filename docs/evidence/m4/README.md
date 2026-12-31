@@ -8,9 +8,9 @@
 | Branch | `feat/today-planner-a0` |
 | Issues | `#22` (Competency graph & placement) + `#23` (Today planner), parent `#16`, Milestone M4 |
 | PR Status | Draft `#52` (HOLD merge; unmerged) |
-| Base revision | `c97cb3f7cd8ec062972dc5d0bb6e867ff76a106b` (tree `180bf26ce339ec98f2322459f0ddfd105d7bec88`) |
-| Automated Checks | `153/153` unit/Robolectric tests passed (`0` failed, `0` errors, `0` skipped), `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
-| Consolidated Debug APK | `GuitarTrainer-debug.apk` (12 MB) |
+| Base revision | `6e74edcb38e9737baa0d60f4d46baff3916599cf` (tree `a1fe79a358e5ea8cf379ecccb3888bfdbc72cb14`) |
+| Automated Checks | `158/158` unit/Robolectric tests passed (`0` failed, `0` errors, `0` skipped), `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
+| Consolidated Debug APK | Prior candidate `GuitarTrainer-debug.apk` (no new APK built for placement-only increment) |
 | Debug APK SHA-256 | `e540b73b5092c8484bb320de173690684d27aa6b690b0f405631aec748bdf1a9` |
 | Launch Destination | `Explore` (retained pending explicit owner approval of Today) |
 
@@ -23,8 +23,9 @@
    - Verified counterexample (`mixedReadingAndFretboardDrill_neverAttributesReadingHitsToFretboard`): 4 `FIND_STAFF_NOTE` hits + 1 `FIND_FRET_NOTE` miss last produces **0** logs (never `80% FRET.NAV`); 4 subsequent `FIND_FRET_NOTE` hits emit `[skill:FRET.NAV]` at `80%`.
    - Asymmetric meters `5/4` and `7/8` use `TimeSignature.isAsymmetric` (`TIME.PULSE`, never `TIME.COMPOUND`), verified by `asymmetricSevenEightTapWindow_neverClassifiedAsCompound`.
 2. **Placement target prerequisite readiness (`SkillGraph.kt`)**:
-   - `evaluatePlacement(...)` resolves `preferredTarget` via recursive prerequisite check (`earliestPlacementBlocker`) so `startingSkillId` is always actionable (`in readySkillIds`), while `SELF_REPORTED` unlocks higher starting points only for placement routing and never fabricates `DEMONSTRATED` mastery.
-   - Verified by `evaluatePlacement_resolvesBlockedGoalTargetToEarliestActionablePrerequisite`.
+   - `evaluatePlacement(...)` now enforces `ReadinessPolicy` via `isPrerequisiteSatisfied(...)` for strict readiness (`strictlyReadySkillIds`) and separates provisional self-reported placement eligibility (`provisionalEligibleSkillIds`) without allowing `LESSON_ONLY` to satisfy `DEMONSTRATED_ONLY` prerequisites or allowing self-report to override `NEEDS_WORK` or fabricate `DEMONSTRATED` mastery.
+   - Recursive prerequisite resolution (`earliestPlacementBlocker(...)`) selects an actionable, tuning-compatible starting skill (`startingSkillId`), and `PlacementResult.rationale` distinguishes strict readiness from provisional eligibility.
+   - Verified by `evaluatePlacement_resolvesBlockedGoalTargetToEarliestActionablePrerequisite`, `evaluatePlacement_lessonOnlyOnDemonstratedOnlyPrereqRemainsStrictlyUnmet`, `evaluatePlacement_lessonOnlyOnLessonOrDemonstratedPrereqIsSatisfied`, `evaluatePlacement_selfReportPermitsProvisionalPlacementWithoutChangingMastery`, `evaluatePlacement_failedAssessmentNotOverriddenBySelfReport`, and `evaluatePlacement_recursiveResolutionSelectsActionableTuningCompatibleSkill`.
 3. **Complete learning-cycle outcomes & controls (`SkillGraph.kt`, `GuitarTrainerViewModel.kt`, `TodayScreen.kt`)**:
    - Added `CycleStepOutcome.LEARNER_CONFIRMED` and `REPEATED`, persisted `learningCycleOutcomes` in `TodaySessionPayload`, guarded `launchTransferTask()` against `SessionStatus.ACTIVE`, and surfaced `Confirm step` / `Repeat` / `Skip` / `Defer` buttons in `TodayScreen.kt`.
    - Verified by `learningCycle_persistsOutcomesRepeatSkipDefer_andBlocksTransferDuringActiveSession`.
