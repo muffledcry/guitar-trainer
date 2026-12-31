@@ -17,7 +17,12 @@ data class PracticeReminderSettings(
     val quietStartHour: Int = 22,
     val quietEndHour: Int = 8,
     val permissionGranted: Boolean = true,
+    val appNotificationsEnabled: Boolean = true,
+    val channelEnabled: Boolean = true,
 ) {
+    val canDeliverNotifications: Boolean
+        get() = permissionGranted && appNotificationsEnabled && channelEnabled
+
     fun normalized(): PracticeReminderSettings = copy(
         hour = hour.coerceIn(0, 23),
         minute = minute.coerceIn(0, 59),
@@ -51,7 +56,7 @@ object PracticeReminderScheduler {
         now: ZonedDateTime = ZonedDateTime.now(),
     ): Long? {
         val s = rawSettings.normalized()
-        if (!s.enabled || !s.permissionGranted || s.daysOfWeek.isEmpty()) return null
+        if (!s.enabled || !s.canDeliverNotifications || s.daysOfWeek.isEmpty()) return null
         if (isInQuietHours(s.hour, s.quietStartHour, s.quietEndHour)) return null
 
         val targetTime = LocalTime.of(s.hour, s.minute)
@@ -82,6 +87,8 @@ object PracticeReminderScheduler {
         return when {
             !s.enabled -> "Off (optional — opt in anytime)."
             !s.permissionGranted -> "Notification permission denied. Enable notifications in system settings to receive reminders."
+            !s.appNotificationsEnabled -> "App notifications are blocked in system settings."
+            !s.channelEnabled -> "Reminder notification channel is muted in system settings."
             !schedulingAvailable -> "Reminder scheduling is unavailable on this device right now."
             s.daysOfWeek.isEmpty() -> "Choose at least one day to enable reminders."
             isInQuietHours(s.hour, s.quietStartHour, s.quietEndHour) ->

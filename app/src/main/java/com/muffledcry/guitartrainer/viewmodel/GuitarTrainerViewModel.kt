@@ -475,6 +475,15 @@ data class GuitarTrainerUiState(
             return relevant.takeIf { it.isNotEmpty() }?.map { it.scorePercent }?.average()?.toInt()
         }
 
+    val recentAccuracyByMode: Map<String, Int>
+        get() {
+            val assessedModes = setOf("Drill", "Fretboard Mastery", "Ear Training", "Lesson")
+            return practiceLogs
+                .filter { it.mode in assessedModes && it.scorePercent in 0..100 }
+                .groupBy { it.mode }
+                .mapValues { (_, logs) -> logs.take(3).map { it.scorePercent }.average().toInt() }
+        }
+
     val todayRecommendation: TodayRecommendation
         get() = TodayPracticePlanner.recommendTodayActivity(
             goal = todayGoal,
@@ -482,6 +491,7 @@ data class GuitarTrainerUiState(
             dueReviewCount = masteryDueCount,
             completedLessonsCount = completedLessonsCount,
             recentAccuracyPercent = recentPracticeAccuracy,
+            recentAccuracyByMode = recentAccuracyByMode,
         )
 
     fun cardsForScope(config: MasteryConfig): Map<Int, SpacedRepetitionCard> {

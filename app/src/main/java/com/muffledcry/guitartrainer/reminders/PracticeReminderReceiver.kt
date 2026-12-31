@@ -10,27 +10,38 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.muffledcry.guitartrainer.MainActivity
 import com.muffledcry.guitartrainer.domain.PracticeReminderScheduler
 import com.muffledcry.guitartrainer.domain.PracticeReminderSettings
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import kotlin.math.abs
 
 /**
  * Local-only, non-exact practice reminder receiver and scheduler.
- * Respects POST_NOTIFICATIONS, quiet hours, and user opt-in. No exact-alarm permission required.
+ * Revalidates opt-in, selected weekday, quiet hours, drift window, runtime permission,
+ * app-level notifications, and channel importance on every delivery.
  */
 class PracticeReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action
         val settings = PracticeReminderPlatform.load(context)
-        if (!settings.enabled || !PracticeReminderPlatform.hasNotificationPermission(context)) {
+        if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
+            PracticeReminderPlatform.syncSchedule(context, settings)
             return
         }
-        val hour = java.time.ZonedDateTime.now().hour
-        if (PracticeReminderScheduler.isInQuietHours(hour, settings.quietStartHour, settings.quietEndHour)) {
+        val now = ZonedDateTime.now()
+        if (!shouldDeliverNow(settings, now)) {
             PracticeReminderPlatform.syncSchedule(context, settings)
             return
         }
         PracticeReminderPlatform.ensureChannel(context)
+        if (!PracticeReminderPlatform.isChannelEnabled(context)) {
+            PracticeReminderPlatform.syncSchedule(context, settings)
+            return
+        }
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -50,7 +61,7 @@ class PracticeReminderReceiver : BroadcastReceiver() {
             .build()
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         manager?.notify(NOTIFICATION_ID, notification)
-        // Re-arm the next inexact reminder for the following selected day.
+        // Re-arm the next inexact reminder for the following eligible day.
         PracticeReminderPlatform.syncSchedule(context, settings)
     }
 
@@ -58,6 +69,20 @@ class PracticeReminderReceiver : BroadcastReceiver() {
         const val CHANNEL_ID = "practice_reminders_local"
         private const val NOTIFICATION_ID = 1401
         private const val REQUEST_CODE_OPEN = 1402
+        private const val MAX_DELAY_DRIFT_MINUTES = 60
+
+        /**
+         * Pure revalidation helper used on delayed delivery so obsolete alarms never fire.
+         */
+        fun shouldDeliverNow(settings: PracticeReminderSettings, now: ZonedDateTime): Boolean {
+            val s = settings.normalized()
+            if (!s.enabled || !s.canDeliverNotifications || s.daysOfWeek.isEmpty()) return false
+            if (now.dayOfWeek.value !in s.daysOfWeek) return false
+            if (PracticeReminderScheduler.isInQuietHours(now.hour, s.quietStartHour, s.quietEndHour)) return false
+            val targetMinutes = s.hour * 60 + s.minute
+            val nowMinutes = now.toLocalTime().let(LocalTime::toSecondOfDay) / 60
+            return abs(nowMinutes - targetMinutes) <= MAX_DELAY_DRIFT_MINUTES
+        }
     }
 }
 
@@ -82,18 +107,38 @@ object PracticeReminderPlatform {
         }
     }
 
+    fun areAppNotificationsEnabled(context: Context): Boolean =
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    fun isChannelEnabled(context: Context): Boolean {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return true
+        val channel = manager.getNotificationChannel(PracticeReminderReceiver.CHANNEL_ID) ?: return true
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
     fun load(context: Context): PracticeReminderSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val daysRaw = prefs.getString(KEY_DAYS, "1,2,3,4,5").orEmpty()
-        val days = daysRaw.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.toSet()
+        // Distinguish absent preference (default Mon–Fri) from an explicitly saved empty selection ("").
+        val days = if (prefs.contains(KEY_DAYS)) {
+            val raw = prefs.getString(KEY_DAYS, "").orEmpty()
+            if (raw.isBlank()) {
+                emptySet()
+            } else {
+                raw.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.toSet()
+            }
+        } else {
+            setOf(1, 2, 3, 4, 5)
+        }
         return PracticeReminderSettings(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             hour = prefs.getInt(KEY_HOUR, 19),
             minute = prefs.getInt(KEY_MINUTE, 0),
-            daysOfWeek = days.ifEmpty { setOf(1, 2, 3, 4, 5) },
+            daysOfWeek = days,
             quietStartHour = prefs.getInt(KEY_QUIET_START, 22),
             quietEndHour = prefs.getInt(KEY_QUIET_END, 8),
             permissionGranted = hasNotificationPermission(context),
+            appNotificationsEnabled = areAppNotificationsEnabled(context),
+            channelEnabled = isChannelEnabled(context),
         ).normalized()
     }
 
@@ -128,13 +173,16 @@ object PracticeReminderPlatform {
     fun syncSchedule(context: Context, rawSettings: PracticeReminderSettings): Boolean {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
         val pendingIntent = alarmPendingIntent(context)
-        val settings = rawSettings.normalized().copy(permissionGranted = hasNotificationPermission(context))
+        val settings = rawSettings.normalized().copy(
+            permissionGranted = hasNotificationPermission(context),
+            appNotificationsEnabled = areAppNotificationsEnabled(context),
+            channelEnabled = isChannelEnabled(context),
+        )
         val nextMs = PracticeReminderScheduler.nextTriggerEpochMillis(settings)
         if (nextMs == null) {
             alarmManager.cancel(pendingIntent)
             return true
         }
-        // Inexact alarm window — respects Doze without requiring SCHEDULE_EXACT_ALARM permission.
         return try {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMs, pendingIntent)
             true

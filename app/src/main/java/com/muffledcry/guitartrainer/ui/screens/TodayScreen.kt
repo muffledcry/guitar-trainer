@@ -592,6 +592,8 @@ private fun OptionalReminderCard() {
     val applySettings: (com.muffledcry.guitartrainer.domain.PracticeReminderSettings) -> Unit = { updated ->
         val normalized = updated.normalized().copy(
             permissionGranted = PracticeReminderPlatform.hasNotificationPermission(context),
+            appNotificationsEnabled = PracticeReminderPlatform.areAppNotificationsEnabled(context),
+            channelEnabled = PracticeReminderPlatform.isChannelEnabled(context),
         )
         settings = normalized
         PracticeReminderPlatform.save(context, normalized)

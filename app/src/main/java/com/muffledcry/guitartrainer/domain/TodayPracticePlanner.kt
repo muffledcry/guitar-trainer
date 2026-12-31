@@ -307,14 +307,14 @@ object TodayPracticePlanner {
             minBpm = 50,
             maxBpm = 110,
             keySignature = KeySignature.D_MAJOR,
-            focusHint = "Keep phrasing musical from first note through the final ring.",
-            chordCue = "Original 3/4 study in D",
+            focusHint = "Keep phrasing musical from first note through the final ring. Standard tuning: play open D3 (4th string) for the bass line.",
+            chordCue = "Original 3/4 study in D (standard tuning, open D3 bass)",
             rightHandStyle = RightHandStyle.FINGERSTYLE,
             durationSeconds = 60,
             countInBeats = 3,
             totalBeats = 12f,
             events = listOf(
-                StarterPlayEvent(0f, 1f, bassMidi = 38, guideMidi = 62, cueLabel = "Bar 1 · D"),
+                StarterPlayEvent(0f, 1f, bassMidi = 50, guideMidi = 62, cueLabel = "Bar 1 · D (open D3 bass)"),
                 StarterPlayEvent(1f, 1f, guideMidi = 66, cueLabel = "Bar 1 · F#"),
                 StarterPlayEvent(2f, 1f, guideMidi = 69, cueLabel = "Bar 1 · A"),
                 StarterPlayEvent(3f, 1f, bassMidi = 43, guideMidi = 67, cueLabel = "Bar 2 · G"),
@@ -323,7 +323,7 @@ object TodayPracticePlanner {
                 StarterPlayEvent(6f, 1f, bassMidi = 45, guideMidi = 64, cueLabel = "Bar 3 · A"),
                 StarterPlayEvent(7f, 1f, guideMidi = 61, cueLabel = "Bar 3 · C#"),
                 StarterPlayEvent(8f, 1f, guideMidi = 64, cueLabel = "Bar 3 · E"),
-                StarterPlayEvent(9f, 3f, bassMidi = 38, chordMidis = listOf(50, 57, 62), guideMidi = 62, cueLabel = "Bar 4 · D (resolve)"),
+                StarterPlayEvent(9f, 3f, bassMidi = 50, chordMidis = listOf(50, 57, 62), guideMidi = 62, cueLabel = "Bar 4 · D (resolve, standard tuning)"),
             ),
         ),
     )
@@ -418,15 +418,27 @@ object TodayPracticePlanner {
         }
     }
 
-    /** Deterministic evidence-driven recommendation affecting task, tempo, mode, and rationale (no fabricated evidence). */
+    /** Deterministic evidence-driven recommendation backed by SkillGraph (#22) + #10 due review. */
     fun recommendTodayActivity(
         goal: LearnerGoal,
         totalMinutes: Int,
         dueReviewCount: Int,
         completedLessonsCount: Int,
         recentAccuracyPercent: Int?,
+        recentAccuracyByMode: Map<String, Int> = emptyMap(),
     ): TodayRecommendation {
+        val weakness = if (recentAccuracyByMode.isNotEmpty()) {
+            SkillGraph.diagnosePriorityWeakness(
+                goal = goal,
+                completedLessonsCount = completedLessonsCount,
+                recentAccuracyByMode = recentAccuracyByMode,
+                dueReviewCount = dueReviewCount,
+            )
+        } else {
+            null
+        }
         val preferredTaskId = when {
+            weakness != null && recentAccuracyByMode.any { it.value in 0..79 } -> weakness.skill.linkedTaskId
             recentAccuracyPercent != null && recentAccuracyPercent < 65 -> "starter_02_em_downbeats"
             completedLessonsCount == 0 && totalMinutes <= 5 -> "starter_01_open_pulse"
             dueReviewCount >= 5 && totalMinutes >= 10 -> "starter_03_em_am_switch"
