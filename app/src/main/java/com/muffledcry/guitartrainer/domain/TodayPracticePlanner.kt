@@ -1,8 +1,10 @@
 package com.muffledcry.guitartrainer.domain
 
+import kotlinx.serialization.Serializable
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+@Serializable
 enum class LearnerGoal(val label: String, val focusHint: String) {
     SONGS_AND_STRUM("Songs & Strum", "Comfortable chord switches, steady groove, and musical phrasing."),
     ELECTRIC_LEAD("Electric Lead", "Clean articulation, call-and-response phrasing, and fretboard positions."),
@@ -12,19 +14,48 @@ enum class LearnerGoal(val label: String, val focusHint: String) {
     GENERAL_FOUNDATION("General Foundation", "Balanced fretboard reading, ear, technique, and repertoire."),
 }
 
-enum class PracticePhase(val label: String, val isReview: Boolean) {
-    WARM_UP("Warm-up", false),
-    TARGETED_REVIEW("Spaced Review", true),
-    EAR_READING("Ear & Reading", true),
-    APPLICATION_PLAY("Play & Apply", false),
-    REFLECTION("Reflection", false),
+@Serializable
+enum class PracticePhase(val label: String) {
+    WARM_UP("Warm-up"),
+    TARGETED_REVIEW("Spaced Review"),
+    EAR_READING("Ear & Reading"),
+    APPLICATION_PLAY("Play & Apply"),
+    REFLECTION("Reflection"),
 }
 
-enum class StarterTaskMode(val label: String) {
-    FREE_EXPLORE("Free Explore"),
-    GUIDED_CHALLENGE("Guided"),
-    PERFORMANCE("Perform"),
+@Serializable
+enum class SessionStatus(val label: String) {
+    PROPOSED("Ready"),
+    ACTIVE("In progress"),
+    PAUSED("Paused"),
+    COMPLETED("Completed"),
+    DISCARDED("Discarded"),
 }
+
+@Serializable
+enum class PracticeEvidenceSource(val label: String) {
+    NOT_MEASURED("Not measured"),
+    USER_SELF_CHECK("Self-check"),
+    SCHEDULED_TAP_TIMING("Scheduled tap timing"),
+    QUIZ_SCORE("Quiz score"),
+}
+
+enum class StarterTaskMode(val label: String, val guidanceNote: String) {
+    FREE_EXPLORE("Free Explore", "Ungraded exploration — no score, no streak, stop whenever you like."),
+    GUIDED_CHALLENGE("Guided", "Full cues, coaching prompts, and steady backing."),
+    PERFORMANCE("Perform", "Minimal scaffolding for continuous musical play-through."),
+}
+
+/** Executable musical event inside a playable starter task (all original, rights-cleared material). */
+data class StarterPlayEvent(
+    val beatOffset: Float,
+    val durationBeats: Float,
+    val bassMidi: Int? = null,
+    val chordMidis: List<Int> = emptyList(),
+    val guideMidi: Int? = null,
+    val cueLabel: String,
+    val isResponseSpace: Boolean = false,
+)
 
 data class StarterPlayTask(
     val id: String,
@@ -40,9 +71,21 @@ data class StarterPlayTask(
     val chordCue: String? = null,
     val rightHandStyle: RightHandStyle = RightHandStyle.PICK,
     val durationSeconds: Int = 60,
+    val countInBeats: Int = 4,
+    val totalBeats: Float = 8f,
+    val events: List<StarterPlayEvent> = emptyList(),
     val isOriginal: Boolean = true,
 )
 
+data class StarterPlaybackMix(
+    val backingEnabled: Boolean = true,
+    val guideEnabled: Boolean = true,
+    val clickEnabled: Boolean = true,
+    val loopEnabled: Boolean = true,
+    val hideHints: Boolean = false,
+)
+
+@Serializable
 data class TodayPlanStep(
     val id: String,
     val phase: PracticePhase,
@@ -54,20 +97,27 @@ data class TodayPlanStep(
     val skipped: Boolean = false,
 )
 
+@Serializable
 data class DeliberatePracticeSession(
     val targetBpm: Int,
     val currentLadderIndex: Int = 0,
+    /** Cumulative clean reps logged during this session (informational only, NOT readiness). */
     val cleanRepsCompleted: Int = 0,
+    /** Consecutive clean reps at the CURRENT consistent challenge level (resets on miss OR rung change). */
+    val consecutiveCleanAtCurrentLevel: Int = 0,
     val cleanRepsGoal: Int = 3,
     val consecutiveSuccesses: Int = 0,
     val consecutiveMisses: Int = 0,
-    val coachingNote: String = "Start slow and aim for relaxed, even attacks.",
+    val evidenceSource: PracticeEvidenceSource = PracticeEvidenceSource.USER_SELF_CHECK,
+    val retentionCheckScheduled: Boolean = false,
+    val coachingNote: String = "Start slow and aim for 3 consecutive clean reps at a steady tempo.",
 ) {
     val ladderBpms: List<Int> get() = TodayPracticePlanner.tempoLadder(targetBpm)
     val activeBpm: Int get() = ladderBpms[currentLadderIndex.coerceIn(0, ladderBpms.lastIndex)]
-    val isReadyToRejoinPhrase: Boolean get() = cleanRepsCompleted >= cleanRepsGoal
+    val isReadyToRejoinPhrase: Boolean get() = consecutiveCleanAtCurrentLevel >= cleanRepsGoal
 }
 
+@Serializable
 data class PersonalSongCard(
     val id: String,
     val title: String,
@@ -76,19 +126,35 @@ data class PersonalSongCard(
     val chordNotes: String = "",
     val targetBpm: Int = 72,
     val personalNotes: String = "",
+    val updatedAtEpochMs: Long = 0L,
+)
+
+data class TodayRecommendation(
+    val taskId: String,
+    val headline: String,
+    val rationale: String,
+    val evidenceBasis: String,
 )
 
 data class ActiveVsReviewSummary(
-    val activeMinutes: Int,
-    val reviewMinutes: Int,
-    val totalMinutes: Int,
+    val plannedActivePlayMinutes: Int,
+    val plannedWarmUpMinutes: Int,
+    val plannedReviewMinutes: Int,
+    val plannedEarReadingMinutes: Int,
+    val plannedReflectionMinutes: Int,
+    val plannedTotalMinutes: Int,
+    val actualElapsedSeconds: Int,
     val completedSteps: Int,
     val skippedSteps: Int,
     val remainingSteps: Int,
-)
+) {
+    val activeMinutes: Int get() = plannedActivePlayMinutes + plannedWarmUpMinutes
+    val reviewMinutes: Int get() = plannedReviewMinutes
+    val totalMinutes: Int get() = plannedTotalMinutes
+}
 
 /**
- * Pure Kotlin Today practice planner & deliberate-practice engine (issue #23).
+ * Pure Kotlin Today practice planner, executable starter-task catalog & deliberate-practice engine (issue #23).
  * Uses only original, rights-cleared starter exercises and local-first deterministic rules.
  */
 object TodayPracticePlanner {
@@ -96,12 +162,12 @@ object TodayPracticePlanner {
     const val MIN_CUSTOM_MINUTES: Int = 1
     const val MAX_CUSTOM_MINUTES: Int = 120
 
-    /** Six complete, original, rights-cleared playable starter tasks across all three modes. */
+    /** Six complete, original, rights-cleared playable starter tasks with executable musical events. */
     val starterTasks: List<StarterPlayTask> = listOf(
         StarterPlayTask(
             id = "starter_01_open_pulse",
             title = "Open-String Pulse",
-            description = "Play one open string steady with the click; add a rest and answer with your own note.",
+            description = "Play one open string steady with the click; rest on bar 2 and answer with your own note.",
             mode = StarterTaskMode.FREE_EXPLORE,
             timeSignature = TimeSignature.FOUR_FOUR,
             defaultBpm = 64,
@@ -111,6 +177,16 @@ object TodayPracticePlanner {
             focusHint = "Relaxed wrist, steady quarter-note attack, listen for space.",
             chordCue = "Open low E / A",
             durationSeconds = 45,
+            countInBeats = 4,
+            totalBeats = 8f,
+            events = listOf(
+                StarterPlayEvent(0f, 1f, bassMidi = 40, guideMidi = 52, cueLabel = "Bar 1 · Low E (open)"),
+                StarterPlayEvent(1f, 1f, bassMidi = 40, cueLabel = "Beat 2 · E"),
+                StarterPlayEvent(2f, 1f, bassMidi = 45, guideMidi = 57, cueLabel = "Beat 3 · A (open)"),
+                StarterPlayEvent(3f, 1f, bassMidi = 45, cueLabel = "Beat 4 · A"),
+                StarterPlayEvent(4f, 2f, bassMidi = 40, cueLabel = "Bar 2 · Rest / Your note", isResponseSpace = true),
+                StarterPlayEvent(6f, 2f, bassMidi = 45, cueLabel = "Bar 2 · Answer freely", isResponseSpace = true),
+            ),
         ),
         StarterPlayTask(
             id = "starter_02_em_downbeats",
@@ -125,6 +201,13 @@ object TodayPracticePlanner {
             focusHint = "Let the chord ring cleanly across the bar before muting lightly.",
             chordCue = "Em (0-2-2-0-0-0)",
             durationSeconds = 60,
+            countInBeats = 4,
+            totalBeats = 8f,
+            events = listOf(
+                StarterPlayEvent(0f, 4f, bassMidi = 40, chordMidis = listOf(40, 47, 52, 55, 59, 64), cueLabel = "Bar 1 · Em (let ring)"),
+                StarterPlayEvent(4f, 2f, bassMidi = 40, chordMidis = listOf(47, 52, 55, 59), cueLabel = "Bar 2 · Em (soft)"),
+                StarterPlayEvent(6f, 2f, bassMidi = 40, cueLabel = "Bar 2 · Space & breathe", isResponseSpace = true),
+            ),
         ),
         StarterPlayTask(
             id = "starter_03_em_am_switch",
@@ -136,9 +219,17 @@ object TodayPracticePlanner {
             minBpm = 45,
             maxBpm = 65,
             keySignature = KeySignature.C_MAJOR,
-            focusHint = "Prepare fingers one beat early during bar 2.",
+            focusHint = "Prepare fingers one beat early during bar 2 and bar 4.",
             chordCue = "Em (2 bars) → Am (2 bars)",
             durationSeconds = 60,
+            countInBeats = 4,
+            totalBeats = 16f,
+            events = listOf(
+                StarterPlayEvent(0f, 4f, bassMidi = 40, chordMidis = listOf(40, 47, 52, 55, 59), cueLabel = "Bar 1 · Em"),
+                StarterPlayEvent(4f, 4f, bassMidi = 40, chordMidis = listOf(47, 52, 55, 59), cueLabel = "Bar 2 · Em (prep Am)"),
+                StarterPlayEvent(8f, 4f, bassMidi = 45, chordMidis = listOf(45, 52, 57, 60, 64), cueLabel = "Bar 3 · Am"),
+                StarterPlayEvent(12f, 4f, bassMidi = 45, chordMidis = listOf(52, 57, 60, 64), cueLabel = "Bar 4 · Am (prep Em)"),
+            ),
         ),
         StarterPlayTask(
             id = "starter_04_call_response",
@@ -153,6 +244,18 @@ object TodayPracticePlanner {
             focusHint = "End your answer on C, E, or G to feel resolved.",
             chordCue = "C major open box (frets 0–3)",
             durationSeconds = 60,
+            countInBeats = 4,
+            totalBeats = 16f,
+            events = listOf(
+                StarterPlayEvent(0f, 1f, bassMidi = 48, guideMidi = 60, cueLabel = "Call · C"),
+                StarterPlayEvent(1f, 1f, guideMidi = 62, cueLabel = "Call · D"),
+                StarterPlayEvent(2f, 2f, bassMidi = 48, guideMidi = 64, cueLabel = "Call · E (hold)"),
+                StarterPlayEvent(4f, 1f, bassMidi = 48, guideMidi = 67, cueLabel = "Call · G"),
+                StarterPlayEvent(5f, 1f, guideMidi = 64, cueLabel = "Call · E"),
+                StarterPlayEvent(6f, 2f, bassMidi = 48, guideMidi = 60, cueLabel = "Call · C"),
+                StarterPlayEvent(8f, 4f, bassMidi = 48, chordMidis = listOf(48, 52, 55), cueLabel = "Your turn · Bar 3", isResponseSpace = true),
+                StarterPlayEvent(12f, 4f, bassMidi = 48, chordMidis = listOf(48, 52, 55), cueLabel = "Your turn · Land on C/E/G", isResponseSpace = true),
+            ),
         ),
         StarterPlayTask(
             id = "starter_05_compound_six_eight",
@@ -168,11 +271,19 @@ object TodayPracticePlanner {
             chordCue = "G / Em open pulse",
             rightHandStyle = RightHandStyle.FINGERSTYLE,
             durationSeconds = 60,
+            countInBeats = 6,
+            totalBeats = 12f,
+            events = listOf(
+                StarterPlayEvent(0f, 3f, bassMidi = 43, chordMidis = listOf(55, 59, 62), cueLabel = "Bar 1 (1•) · G"),
+                StarterPlayEvent(3f, 3f, bassMidi = 43, guideMidi = 59, cueLabel = "Bar 1 (4•) · B"),
+                StarterPlayEvent(6f, 3f, bassMidi = 40, chordMidis = listOf(52, 55, 59), cueLabel = "Bar 2 (1•) · Em"),
+                StarterPlayEvent(9f, 3f, bassMidi = 40, guideMidi = 55, cueLabel = "Bar 2 (4•) · G"),
+            ),
         ),
         StarterPlayTask(
             id = "starter_06_full_study",
             title = "Complete Original Study",
-            description = "Play one short self-contained study with loop, slow rehearsal, and full performance mode.",
+            description = "Play one short self-contained study in 3/4 with bass-and-melody phrasing.",
             mode = StarterTaskMode.PERFORMANCE,
             timeSignature = TimeSignature.THREE_FOUR,
             defaultBpm = 76,
@@ -180,24 +291,54 @@ object TodayPracticePlanner {
             maxBpm = 110,
             keySignature = KeySignature.D_MAJOR,
             focusHint = "Keep phrasing musical from first note through the final ring.",
-            chordCue = "Original 3/4 study",
+            chordCue = "Original 3/4 study in D",
             rightHandStyle = RightHandStyle.FINGERSTYLE,
             durationSeconds = 60,
+            countInBeats = 3,
+            totalBeats = 12f,
+            events = listOf(
+                StarterPlayEvent(0f, 1f, bassMidi = 38, guideMidi = 62, cueLabel = "Bar 1 · D"),
+                StarterPlayEvent(1f, 1f, guideMidi = 66, cueLabel = "Bar 1 · F#"),
+                StarterPlayEvent(2f, 1f, guideMidi = 69, cueLabel = "Bar 1 · A"),
+                StarterPlayEvent(3f, 1f, bassMidi = 43, guideMidi = 67, cueLabel = "Bar 2 · G"),
+                StarterPlayEvent(4f, 1f, guideMidi = 66, cueLabel = "Bar 2 · F#"),
+                StarterPlayEvent(5f, 1f, guideMidi = 64, cueLabel = "Bar 2 · E"),
+                StarterPlayEvent(6f, 1f, bassMidi = 45, guideMidi = 64, cueLabel = "Bar 3 · A"),
+                StarterPlayEvent(7f, 1f, guideMidi = 61, cueLabel = "Bar 3 · C#"),
+                StarterPlayEvent(8f, 1f, guideMidi = 64, cueLabel = "Bar 3 · E"),
+                StarterPlayEvent(9f, 3f, bassMidi = 38, chordMidis = listOf(50, 57, 62), guideMidi = 62, cueLabel = "Bar 4 · D (resolve)"),
+            ),
         ),
     )
 
     /**
-     * Exact research-lead minute prescriptions:
-     * 3 min (guitar in hand): 1 warm-up, 1 spaced review, 1 play (0 ear, 0 reflection)
+     * Exact minute prescriptions honoring short custom sessions and active playing:
+     * 1 min: 1 Play
+     * 2 min: 1 Warm-up + 1 Play
+     * 3 min: 1 Warm-up, 1 Review, 1 Play
      * 5 min: 1 / 1 / 1 / 1 / 1
      * 15 min: 2 / 4 / 3 / 5 / 1
      * 30 min: 4 / 8 / 6 / 10 / 2
      * 45 min: 5 / 12 / 10 / 15 / 3
-     * Any other duration N in 1..120 allocates proportionally using largest-remainder rounding so sum == N.
+     * Other N in 4..120 allocates proportionally via largest-remainder rounding so sum == N.
      */
     fun allocateMinutes(totalMinutes: Int): Map<PracticePhase, Int> {
         val clamped = totalMinutes.coerceIn(MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES)
         return when (clamped) {
+            1 -> linkedMapOf(
+                PracticePhase.WARM_UP to 0,
+                PracticePhase.TARGETED_REVIEW to 0,
+                PracticePhase.EAR_READING to 0,
+                PracticePhase.APPLICATION_PLAY to 1,
+                PracticePhase.REFLECTION to 0,
+            )
+            2 -> linkedMapOf(
+                PracticePhase.WARM_UP to 1,
+                PracticePhase.TARGETED_REVIEW to 0,
+                PracticePhase.EAR_READING to 0,
+                PracticePhase.APPLICATION_PLAY to 1,
+                PracticePhase.REFLECTION to 0,
+            )
             3 -> linkedMapOf(
                 PracticePhase.WARM_UP to 1,
                 PracticePhase.TARGETED_REVIEW to 1,
@@ -234,7 +375,6 @@ object TodayPracticePlanner {
                 PracticePhase.REFLECTION to 3,
             )
             else -> {
-                // Proportional to the 30-min baseline (4 / 8 / 6 / 10 / 2)
                 val weights = listOf(
                     PracticePhase.WARM_UP to 4.0,
                     PracticePhase.TARGETED_REVIEW to 8.0,
@@ -259,6 +399,50 @@ object TodayPracticePlanner {
                 }
             }
         }
+    }
+
+    /** Deterministic evidence-driven recommendation with honest rationale (no fabricated evidence). */
+    fun recommendTodayActivity(
+        goal: LearnerGoal,
+        totalMinutes: Int,
+        dueReviewCount: Int,
+        completedLessonsCount: Int,
+        recentAccuracyPercent: Int?,
+    ): TodayRecommendation {
+        val preferredTaskId = when {
+            completedLessonsCount == 0 && totalMinutes <= 5 -> "starter_01_open_pulse"
+            goal == LearnerGoal.FINGERSTYLE_SOLO -> if (completedLessonsCount >= 4) "starter_06_full_study" else "starter_05_compound_six_eight"
+            goal == LearnerGoal.ELECTRIC_LEAD -> "starter_04_call_response"
+            goal == LearnerGoal.PLAY_WITH_OTHERS -> "starter_05_compound_six_eight"
+            goal == LearnerGoal.SONGS_AND_STRUM -> if (completedLessonsCount >= 2) "starter_03_em_am_switch" else "starter_02_em_downbeats"
+            goal == LearnerGoal.WRITE_ARRANGE -> "starter_04_call_response"
+            completedLessonsCount >= 6 -> "starter_06_full_study"
+            completedLessonsCount >= 2 -> "starter_03_em_am_switch"
+            else -> "starter_02_em_downbeats"
+        }
+        val task = starterTasks.first { it.id == preferredTaskId }
+        val rationale = when {
+            dueReviewCount > 0 ->
+                "You have $dueReviewCount pitch(es) due in spaced review. Pair a quick recall check with '${task.title}' to turn fretboard memory into real music."
+            recentAccuracyPercent != null && recentAccuracyPercent < 70 ->
+                "Recent practice accuracy is $recentAccuracyPercent%. Keeping today focused on '${task.title}' at a relaxed tempo builds clean consistency first."
+            completedLessonsCount == 0 ->
+                "Great first win: '${task.title}' gets real sound under your fingers in under a minute with zero microphone setup."
+            else ->
+                "Matched to your ${goal.label} goal (${totalMinutes} min). Focus: ${task.focusHint}"
+        }
+        val evidence = buildList {
+            if (dueReviewCount > 0) add("$dueReviewCount due review")
+            if (completedLessonsCount > 0) add("$completedLessonsCount lessons completed")
+            if (recentAccuracyPercent != null) add("recent $recentAccuracyPercent%")
+        }.joinToString(" · ").ifBlank { "New-learner baseline (no prior accuracy recorded)" }
+
+        return TodayRecommendation(
+            taskId = task.id,
+            headline = task.title,
+            rationale = rationale,
+            evidenceBasis = evidence,
+        )
     }
 
     fun buildPlan(
@@ -286,7 +470,7 @@ object TodayPracticePlanner {
                 val reviewCopy = if (dueReviewCount > 0) {
                     "$dueReviewCount pitch(es) due in Fretboard Mastery. Slow, accurate recall before speeding up."
                 } else {
-                    "All due pitches are caught up — do a light interleaved recall pass."
+                    "No overdue pitches yet — do a light interleaved recall pass."
                 }
                 add(
                     TodayPlanStep(
@@ -300,7 +484,7 @@ object TodayPracticePlanner {
                 )
             }
             allocation[PracticePhase.EAR_READING]?.takeIf { it > 0 }?.let { mins ->
-                val lessonCopy = nextLessonTitle?.let { "Touch base with '$it' or run an ear interval check." }
+                val lessonCopy = nextLessonTitle?.let { "Explore '$it' or run an interval ear check." }
                     ?: "Run one short interval or sight-reading check at comfortable tempo."
                 add(
                     TodayPlanStep(
@@ -331,13 +515,33 @@ object TodayPracticePlanner {
                         id = "step_reflection",
                         phase = PracticePhase.REFLECTION,
                         title = "Quick note & tomorrow's cue",
-                        prescription = "Pick one phrase that felt easier and schedule one optional next-day retention check.",
+                        prescription = "Jot one thing that felt easier and optionally flag tomorrow's retention check.",
                         minutes = mins,
                         targetReps = 1,
                     )
                 )
             }
         }
+    }
+
+    /** Preserves completed, skipped, and relative ordering when editing a plan (never silently discards progress). */
+    fun reconcilePlanSteps(
+        existing: List<TodayPlanStep>,
+        proposed: List<TodayPlanStep>,
+    ): List<TodayPlanStep> {
+        if (existing.isEmpty()) return proposed
+        val proposedById = proposed.associateBy { it.id }
+        val kept = existing.mapNotNull { old ->
+            val updated = proposedById[old.id]
+            when {
+                updated != null -> updated.copy(completed = old.completed, skipped = old.skipped)
+                old.completed || old.skipped -> old
+                else -> null
+            }
+        }
+        val keptIds = kept.mapTo(mutableSetOf()) { it.id }
+        val added = proposed.filter { it.id !in keptIds }
+        return kept + added
     }
 
     /** Generates a gentle 5-step tempo ladder anchored on the target BPM (50% → 65% → 80% → 95% → 100%). */
@@ -350,10 +554,10 @@ object TodayPracticePlanner {
     }
 
     /**
-     * Adaptive challenge rubric:
-     * - 2 consecutive clean repetitions -> advance one tempo rung when available.
-     * - 2 consecutive misses -> step back one rung for a smaller, cleaner problem.
-     * - Abstentions/skips never call this and never penalize.
+     * Separates:
+     * 1. Short-term challenge adjustment (2 consecutive clean -> bump rung; 2 consecutive misses -> step back).
+     * 2. Phrase-reintegration readiness (requires cleanRepsGoal CONSECUTIVE clean reps at the SAME rung).
+     * Resets consecutiveCleanAtCurrentLevel on any miss or rung change.
      */
     fun recordRepetition(
         session: DeliberatePracticeSession,
@@ -362,18 +566,22 @@ object TodayPracticePlanner {
         val ladder = session.ladderBpms
         return if (clean) {
             val nextConsecutive = session.consecutiveSuccesses + 1
+            val nextAtLevel = session.consecutiveCleanAtCurrentLevel + 1
             val shouldAdvance = nextConsecutive >= 2 && session.currentLadderIndex < ladder.lastIndex
             val nextIndex = if (shouldAdvance) session.currentLadderIndex + 1 else session.currentLadderIndex
+            val finalAtLevel = if (shouldAdvance) 0 else nextAtLevel
             val nextNote = when {
-                shouldAdvance -> "Two clean passes — nudging tempo up to ${ladder[nextIndex]} BPM."
-                session.cleanRepsCompleted + 1 >= session.cleanRepsGoal -> "Clean rep goal met — ready to rejoin the full phrase!"
-                else -> "Clean repetition logged. Stay relaxed and aim for one more."
+                shouldAdvance -> "Two clean passes — nudging tempo up to ${ladder[nextIndex]} BPM. Build 3 consecutive clean reps here."
+                finalAtLevel >= session.cleanRepsGoal -> "$finalAtLevel consecutive clean reps at ${ladder[nextIndex]} BPM — ready to rejoin the full phrase!"
+                else -> "$finalAtLevel/${session.cleanRepsGoal} consecutive clean reps at ${ladder[nextIndex]} BPM."
             }
             session.copy(
                 currentLadderIndex = nextIndex,
                 cleanRepsCompleted = session.cleanRepsCompleted + 1,
+                consecutiveCleanAtCurrentLevel = finalAtLevel,
                 consecutiveSuccesses = if (shouldAdvance) 0 else nextConsecutive,
                 consecutiveMisses = 0,
+                evidenceSource = PracticeEvidenceSource.USER_SELF_CHECK,
                 coachingNote = nextNote,
             )
         } else {
@@ -381,17 +589,32 @@ object TodayPracticePlanner {
             val shouldBackOff = nextMisses >= 2 && session.currentLadderIndex > 0
             val nextIndex = if (shouldBackOff) session.currentLadderIndex - 1 else session.currentLadderIndex
             val nextNote = if (shouldBackOff) {
-                "Stepping back to ${ladder[nextIndex]} BPM to isolate the tricky shift cleanly."
+                "Stepping back to ${ladder[nextIndex]} BPM. Clean-rep streak reset for this new tempo."
             } else {
-                "No penalty — slow down mentally and isolate just the transition beat."
+                "No penalty — consecutive streak reset. Isolate the tricky transition beat slowly."
             }
             session.copy(
                 currentLadderIndex = nextIndex,
+                consecutiveCleanAtCurrentLevel = 0,
                 consecutiveSuccesses = 0,
                 consecutiveMisses = if (shouldBackOff) 0 else nextMisses,
+                evidenceSource = PracticeEvidenceSource.USER_SELF_CHECK,
                 coachingNote = nextNote,
             )
         }
+    }
+
+    /** Manually switching tempo rung resets consecutive clean-rep readiness at the new challenge level. */
+    fun selectLadderIndex(session: DeliberatePracticeSession, index: Int): DeliberatePracticeSession {
+        val clamped = index.coerceIn(0, session.ladderBpms.lastIndex)
+        if (clamped == session.currentLadderIndex) return session
+        return session.copy(
+            currentLadderIndex = clamped,
+            consecutiveCleanAtCurrentLevel = 0,
+            consecutiveSuccesses = 0,
+            consecutiveMisses = 0,
+            coachingNote = "Tempo changed to ${session.ladderBpms[clamped]} BPM — clean-rep streak reset.",
+        )
     }
 
     fun moveStep(steps: List<TodayPlanStep>, fromIndex: Int, toIndex: Int): List<TodayPlanStep> {
@@ -402,14 +625,27 @@ object TodayPracticePlanner {
         return mutable
     }
 
-    fun summarizeActiveVsReview(steps: List<TodayPlanStep>): ActiveVsReviewSummary {
-        var active = 0
+    /** Honest metrics: separates planned allocations from actual elapsed time; never counts skipped/reflection as active play. */
+    fun summarizeActiveVsReview(
+        steps: List<TodayPlanStep>,
+        actualElapsedSeconds: Int = 0,
+    ): ActiveVsReviewSummary {
+        var warmUp = 0
+        var activePlay = 0
         var review = 0
+        var earReading = 0
+        var reflection = 0
         var completed = 0
         var skipped = 0
         var remaining = 0
         steps.forEach { step ->
-            if (step.phase.isReview) review += step.minutes else active += step.minutes
+            when (step.phase) {
+                PracticePhase.WARM_UP -> warmUp += step.minutes
+                PracticePhase.APPLICATION_PLAY -> activePlay += step.minutes
+                PracticePhase.TARGETED_REVIEW -> review += step.minutes
+                PracticePhase.EAR_READING -> earReading += step.minutes
+                PracticePhase.REFLECTION -> reflection += step.minutes
+            }
             when {
                 step.completed -> completed++
                 step.skipped -> skipped++
@@ -417,9 +653,13 @@ object TodayPracticePlanner {
             }
         }
         return ActiveVsReviewSummary(
-            activeMinutes = active,
-            reviewMinutes = review,
-            totalMinutes = active + review,
+            plannedActivePlayMinutes = activePlay,
+            plannedWarmUpMinutes = warmUp,
+            plannedReviewMinutes = review,
+            plannedEarReadingMinutes = earReading,
+            plannedReflectionMinutes = reflection,
+            plannedTotalMinutes = warmUp + activePlay + review + earReading + reflection,
+            actualElapsedSeconds = actualElapsedSeconds.coerceAtLeast(0),
             completedSteps = completed,
             skippedSteps = skipped,
             remainingSteps = remaining,

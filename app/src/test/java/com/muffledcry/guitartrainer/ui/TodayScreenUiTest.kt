@@ -16,7 +16,6 @@ import com.muffledcry.guitartrainer.domain.TodayPracticePlanner
 import com.muffledcry.guitartrainer.ui.screens.GuitarTrainerApp
 import com.muffledcry.guitartrainer.ui.theme.GuitarTrainerTheme
 import com.muffledcry.guitartrainer.viewmodel.AppDestination
-import com.muffledcry.guitartrainer.viewmodel.DrillSubTab
 import com.muffledcry.guitartrainer.viewmodel.GuitarTrainerViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +40,7 @@ class TodayScreenUiTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun expandedLightTheme_rendersTodayHeroChoicesAndStarterLibrary() {
+    fun expandedLightTheme_rendersTwoPaneTodayHeroTransportAndStarterLibrary() {
         val vm = createViewModel()
         composeRule.setContent {
             GuitarTrainerTheme(darkTheme = false, highContrast = false) {
@@ -54,24 +53,27 @@ class TodayScreenUiTest {
         composeRule.onNodeWithText("Play now").assertIsDisplayed()
         composeRule.onNodeWithText("Learn").assertIsDisplayed()
         composeRule.onAllNodesWithText("Review").onFirst().assertIsDisplayed()
-        composeRule.onNodeWithText("Tune").assertIsDisplayed()
-        composeRule.onNodeWithText("Metronome").assertIsDisplayed()
+        composeRule.onNodeWithText("Backing").assertIsDisplayed()
+        composeRule.onNodeWithText("Guide").assertIsDisplayed()
+        composeRule.onNodeWithText("Click").assertIsDisplayed()
+        composeRule.onNodeWithText("Loop").assertIsDisplayed()
+        composeRule.onNodeWithText("Hide hints").assertIsDisplayed()
         composeRule.onNodeWithText("Deliberate Practice Ladder").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Starter Play Library (6 original tasks)").performScrollTo().assertIsDisplayed()
         TodayPracticePlanner.starterTasks.forEach { task ->
             composeRule.onAllNodesWithText(task.title, substring = true).onFirst().performScrollTo().assertIsDisplayed()
         }
 
-        // Verify clicking Play now transitions immediately to Rhythm drill in <= 2 interactions
+        // Play starts live embedded starter-task transport on Today (<= 2 interactions)
         composeRule.onNodeWithText("Play now").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(AppDestination.DRILL, vm.uiState.value.destination)
-        assertEquals(DrillSubTab.RHYTHM, vm.uiState.value.drillSubTab)
+        assertTrue(vm.uiState.value.isPlayingStarterTask)
+        vm.stopPlayback()
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun compactDarkHighContrast_meetsMin48dpTouchTargets() {
+    fun compactDarkHighContrast_fixedFiveItemNavAndMin48dpTargets() {
         val vm = createViewModel()
         vm.selectDestination(AppDestination.TODAY)
         composeRule.setContent {
@@ -95,5 +97,17 @@ class TodayScreenUiTest {
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h600dp")
+    fun squareWindow_keepsTodayControlsAccessible() {
+        val vm = createViewModel()
+        vm.selectDestination(AppDestination.TODAY)
+        composeRule.setContent {
+            GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Play now").assertIsDisplayed()
     }
 }

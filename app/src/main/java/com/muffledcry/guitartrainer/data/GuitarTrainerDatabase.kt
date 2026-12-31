@@ -52,6 +52,35 @@ data class SpacedRepetitionEntity(
 )
 
 @Serializable
+@Entity(tableName = "today_session")
+data class TodaySessionEntity(
+    @PrimaryKey val id: String = "current",
+    val sessionId: String,
+    val status: String,
+    val goal: String,
+    val totalMinutes: Int,
+    val selectedStarterTaskId: String,
+    val stepsJson: String,
+    val deliberateSessionJson: String,
+    val elapsedSeconds: Int,
+    val reflectionNote: String,
+    val updatedAtEpochMs: Long,
+)
+
+@Serializable
+@Entity(tableName = "personal_song_card")
+data class PersonalSongCardEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val artist: String,
+    val sectionName: String,
+    val chordNotes: String,
+    val targetBpm: Int,
+    val personalNotes: String,
+    val updatedAtEpochMs: Long,
+)
+
+@Serializable
 data class ProgressSnapshot(
     val schemaVersion: Int = 2,
     val lessons: List<LessonProgressEntity>,
@@ -110,15 +139,53 @@ interface SpacedRepetitionDao {
     suspend fun upsertAll(cards: List<SpacedRepetitionEntity>)
 }
 
+@Dao
+interface TodaySessionDao {
+    @Query("SELECT * FROM today_session WHERE id = 'current' LIMIT 1")
+    fun observeCurrent(): Flow<TodaySessionEntity?>
+
+    @Query("SELECT * FROM today_session WHERE id = 'current' LIMIT 1")
+    suspend fun getCurrent(): TodaySessionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(session: TodaySessionEntity)
+
+    @Query("DELETE FROM today_session WHERE id = 'current'")
+    suspend fun clearCurrent()
+}
+
+@Dao
+interface PersonalSongCardDao {
+    @Query("SELECT * FROM personal_song_card ORDER BY updatedAtEpochMs DESC")
+    fun observeAll(): Flow<List<PersonalSongCardEntity>>
+
+    @Query("SELECT * FROM personal_song_card ORDER BY updatedAtEpochMs DESC")
+    suspend fun getAll(): List<PersonalSongCardEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(card: PersonalSongCardEntity)
+
+    @Query("DELETE FROM personal_song_card WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
 @Database(
-    entities = [LessonProgressEntity::class, PracticeLogEntity::class, SpacedRepetitionEntity::class],
-    version = 2,
+    entities = [
+        LessonProgressEntity::class,
+        PracticeLogEntity::class,
+        SpacedRepetitionEntity::class,
+        TodaySessionEntity::class,
+        PersonalSongCardEntity::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class GuitarTrainerDatabase : RoomDatabase() {
     abstract fun lessonProgressDao(): LessonProgressDao
     abstract fun practiceLogDao(): PracticeLogDao
     abstract fun spacedRepetitionDao(): SpacedRepetitionDao
+    abstract fun todaySessionDao(): TodaySessionDao
+    abstract fun personalSongCardDao(): PersonalSongCardDao
 
     companion object {
         /** Non-destructive v1 -> v2 migration adding persistent spaced repetition table. */
@@ -143,6 +210,45 @@ abstract class GuitarTrainerDatabase : RoomDatabase() {
             }
         }
 
+        /** Non-destructive v2 -> v3 migration adding durable Today sessions and private personal song cards. */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `today_session` (
+                        `id` TEXT NOT NULL,
+                        `sessionId` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `goal` TEXT NOT NULL,
+                        `totalMinutes` INTEGER NOT NULL,
+                        `selectedStarterTaskId` TEXT NOT NULL,
+                        `stepsJson` TEXT NOT NULL,
+                        `deliberateSessionJson` TEXT NOT NULL,
+                        `elapsedSeconds` INTEGER NOT NULL,
+                        `reflectionNote` TEXT NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `personal_song_card` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `sectionName` TEXT NOT NULL,
+                        `chordNotes` TEXT NOT NULL,
+                        `targetBpm` INTEGER NOT NULL,
+                        `personalNotes` TEXT NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: GuitarTrainerDatabase? = null
 
@@ -153,7 +259,7 @@ abstract class GuitarTrainerDatabase : RoomDatabase() {
                     GuitarTrainerDatabase::class.java,
                     "guitar_trainer.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

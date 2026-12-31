@@ -7,6 +7,7 @@ import com.muffledcry.guitartrainer.audio.GuitarAudioPlayer
 import com.muffledcry.guitartrainer.data.GuitarTrainerRepository
 import com.muffledcry.guitartrainer.data.LessonProgressEntity
 import com.muffledcry.guitartrainer.data.PracticeLogEntity
+import com.muffledcry.guitartrainer.data.TodaySessionEntity
 import com.muffledcry.guitartrainer.domain.ChordCatalog
 import com.muffledcry.guitartrainer.domain.ChordQuality
 import com.muffledcry.guitartrainer.domain.ChordVoicing
@@ -23,11 +24,15 @@ import com.muffledcry.guitartrainer.domain.MasteryConfig
 import com.muffledcry.guitartrainer.domain.MasteryOutcome
 import com.muffledcry.guitartrainer.domain.MasteryRound
 import com.muffledcry.guitartrainer.domain.PersonalSongCard
+import com.muffledcry.guitartrainer.domain.SessionStatus
 import com.muffledcry.guitartrainer.domain.SpacedRepetitionCard
 import com.muffledcry.guitartrainer.domain.SpacedRepetitionScheduler
 import com.muffledcry.guitartrainer.domain.StarterPlayTask
+import com.muffledcry.guitartrainer.domain.StarterPlaybackMix
+import com.muffledcry.guitartrainer.domain.StarterTaskMode
 import com.muffledcry.guitartrainer.domain.TodayPlanStep
 import com.muffledcry.guitartrainer.domain.TodayPracticePlanner
+import com.muffledcry.guitartrainer.domain.TodayRecommendation
 import com.muffledcry.guitartrainer.domain.GuitarTuning
 import com.muffledcry.guitartrainer.domain.GuitaristStyleCatalog
 import com.muffledcry.guitartrainer.domain.GuitaristStyleProfile
@@ -69,6 +74,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlin.random.Random
 
 enum class AppDestination(val label: String) {
@@ -193,7 +200,14 @@ data class GuitarTrainerUiState(
     val rhythmTapFeedback: String? = null,
     val rhythmOnBeatCount: Int = 0,
     val rhythmTapCount: Int = 0,
+    // Accessibility preference
+    val highContrastEnabled: Boolean = false,
     // Today Practice Planner & Deliberate Practice (issue #23)
+    val todaySessionId: String = "session_initial",
+    val todaySessionStatus: SessionStatus = SessionStatus.PROPOSED,
+    val todayElapsedSeconds: Int = 0,
+    val todayReflectionNote: String = "",
+    val todayRestoredNotice: Boolean = false,
     val todayGoal: LearnerGoal = LearnerGoal.GENERAL_FOUNDATION,
     val todaySessionMinutes: Int = 15,
     val todaySelectedStarterTaskId: String = TodayPracticePlanner.starterTasks.first().id,
@@ -208,6 +222,15 @@ data class GuitarTrainerUiState(
         targetBpm = TodayPracticePlanner.starterTasks.first().defaultBpm,
     ),
     val personalSongCards: List<PersonalSongCard> = emptyList(),
+    // Embedded playable starter task state (Workstream C)
+    val isPlayingStarterTask: Boolean = false,
+    val starterPlayBpm: Int = TodayPracticePlanner.starterTasks.first().defaultBpm,
+    val starterPlayMode: StarterTaskMode = TodayPracticePlanner.starterTasks.first().mode,
+    val starterMix: StarterPlaybackMix = StarterPlaybackMix(),
+    val starterCountInRemaining: Int = 0,
+    val starterCurrentBeat: Float = 0f,
+    val starterCurrentCue: String? = null,
+    val starterCompletedMessage: String? = null,
     // Status feedback
     val statusMessage: String? = null,
 ) {
@@ -426,6 +449,22 @@ data class GuitarTrainerUiState(
 
     val activeLessonExercise get() = LessonExercises.forLesson(activeLesson, rightHandStyle)
 
+    val activeStarterTask: StarterPlayTask
+        get() = TodayPracticePlanner.starterTasks.firstOrNull { it.id == todaySelectedStarterTaskId }
+            ?: TodayPracticePlanner.starterTasks.first()
+
+    val recentPracticeAccuracy: Int?
+        get() = practiceLogs.take(5).takeIf { it.isNotEmpty() }?.map { it.scorePercent }?.average()?.toInt()
+
+    val todayRecommendation: TodayRecommendation
+        get() = TodayPracticePlanner.recommendTodayActivity(
+            goal = todayGoal,
+            totalMinutes = todaySessionMinutes,
+            dueReviewCount = masteryDueCount,
+            completedLessonsCount = completedLessonsCount,
+            recentAccuracyPercent = recentPracticeAccuracy,
+        )
+
     fun cardsForScope(config: MasteryConfig): Map<Int, SpacedRepetitionCard> {
         val scope = SpacedRepetitionScheduler.scopeKey(config)
         return spacedRepetitionCards.asSequence()
@@ -452,15 +491,25 @@ class GuitarTrainerViewModel(
     initialRightHandStyle: RightHandStyle = RightHandStyle.PICK,
     private val persistRightHandStyle: (RightHandStyle) -> Unit = {},
     private val rhythmClock: RhythmClock = RhythmClock { System.nanoTime() },
+    initialHighContrast: Boolean = false,
+    private val persistHighContrast: (Boolean) -> Unit = {},
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(GuitarTrainerUiState(rightHandStyle = initialRightHandStyle))
+    private val _uiState = MutableStateFlow(
+        GuitarTrainerUiState(
+            rightHandStyle = initialRightHandStyle,
+            highContrastEnabled = initialHighContrast,
+        )
+    )
     val uiState: StateFlow<GuitarTrainerUiState> = _uiState.asStateFlow()
 
+    private val sessionJson = Json { ignoreUnknownKeys = true }
+    private var hasRestoredTodaySession = false
     private var progressionJob: Job? = null
     private var sheetPlaybackJob: Job? = null
     private var lessonPlaybackJob: Job? = null
     private var rhythmJob: Job? = null
+    private var starterPlaybackJob: Job? = null
     private var lessonPlaybackGeneration = 0L
     private val rhythmTapTimesMs = mutableListOf<Long>()
     private var rhythmSessionId = 0L
@@ -480,6 +529,19 @@ class GuitarTrainerViewModel(
         viewModelScope.launch {
             repository.observeSpacedRepetition().collect { cards ->
                 _uiState.update { it.copy(spacedRepetitionCards = cards) }
+            }
+        }
+        viewModelScope.launch {
+            repository.observePersonalSongCards().collect { cards ->
+                _uiState.update { it.copy(personalSongCards = cards) }
+            }
+        }
+        viewModelScope.launch {
+            repository.observeTodaySession().collect { saved ->
+                if (!hasRestoredTodaySession && saved != null) {
+                    hasRestoredTodaySession = true
+                    restoreTodaySession(saved)
+                }
             }
         }
         generateNextDrill()
@@ -617,6 +679,12 @@ class GuitarTrainerViewModel(
 
     fun toggleLockKeyOnRandomize() {
         _uiState.update { it.copy(lockKeyOnRandomize = !it.lockKeyOnRandomize) }
+    }
+
+    fun toggleHighContrast() {
+        val next = !_uiState.value.highContrastEnabled
+        _uiState.update { it.copy(highContrastEnabled = next) }
+        persistHighContrast(next)
     }
 
     fun toggleAudioEnabled() {
@@ -817,6 +885,7 @@ class GuitarTrainerViewModel(
         val state = _uiState.value
         if (!state.audioEnabled) return
         when {
+            state.destination == AppDestination.TODAY -> toggleStarterTaskPlayback()
             state.destination == AppDestination.TUNER -> Unit
             state.destination == AppDestination.LESSONS && state.lessonsSubTab == LessonsSubTab.CURRICULUM -> toggleLessonExercisePlayback()
             state.destination == AppDestination.SHEET -> toggleSheetPlayback()
@@ -1022,6 +1091,8 @@ class GuitarTrainerViewModel(
         lessonPlaybackJob = null
         rhythmJob?.cancel()
         rhythmJob = null
+        starterPlaybackJob?.cancel()
+        starterPlaybackJob = null
         audioPlayer.stopAll()
         _uiState.update {
             it.copy(
@@ -1029,6 +1100,8 @@ class GuitarTrainerViewModel(
                 isPlayingSheet = false,
                 isPlayingLessonExercise = false,
                 isPlayingRhythm = false,
+                isPlayingStarterTask = false,
+                starterCountInRemaining = 0,
             )
         }
     }
@@ -1704,78 +1777,343 @@ class GuitarTrainerViewModel(
 
     // --- Today Practice Planner & Deliberate Practice (issue #23) ---
 
-    fun selectTodayDuration(minutes: Int) {
+    private fun restoreTodaySession(entity: TodaySessionEntity) {
+        try {
+            val goal = LearnerGoal.entries.firstOrNull { it.name == entity.goal } ?: LearnerGoal.GENERAL_FOUNDATION
+            val status = SessionStatus.entries.firstOrNull { it.name == entity.status } ?: SessionStatus.PAUSED
+            val restoredSteps = sessionJson.decodeFromString<List<TodayPlanStep>>(entity.stepsJson)
+            val restoredDeliberate = sessionJson.decodeFromString<DeliberatePracticeSession>(entity.deliberateSessionJson)
+            val task = TodayPracticePlanner.starterTasks.firstOrNull { it.id == entity.selectedStarterTaskId }
+                ?: TodayPracticePlanner.starterTasks.first()
+            _uiState.update { current ->
+                current.copy(
+                    todaySessionId = entity.sessionId,
+                    // Never auto-start audio on recovery; surface active/paused session as paused for calm resume.
+                    todaySessionStatus = if (status == SessionStatus.ACTIVE) SessionStatus.PAUSED else status,
+                    todayGoal = goal,
+                    todaySessionMinutes = entity.totalMinutes.coerceIn(TodayPracticePlanner.MIN_CUSTOM_MINUTES, TodayPracticePlanner.MAX_CUSTOM_MINUTES),
+                    todaySelectedStarterTaskId = task.id,
+                    todayPlanSteps = restoredSteps.ifEmpty { current.todayPlanSteps },
+                    todayDeliberateSession = restoredDeliberate,
+                    todayElapsedSeconds = entity.elapsedSeconds.coerceAtLeast(0),
+                    todayReflectionNote = entity.reflectionNote,
+                    todayRestoredNotice = status == SessionStatus.ACTIVE || status == SessionStatus.PAUSED,
+                    starterPlayBpm = task.defaultBpm,
+                    starterPlayMode = task.mode,
+                    isPlayingStarterTask = false,
+                )
+            }
+        } catch (_: Exception) {
+            // Leave safe default plan intact if persisted JSON is malformed.
+        }
+    }
+
+    private fun persistCurrentTodaySession() {
+        hasRestoredTodaySession = true
         val state = _uiState.value
-        val starter = TodayPracticePlanner.starterTasks.firstOrNull { it.id == state.todaySelectedStarterTaskId }
-            ?: TodayPracticePlanner.starterTasks.first()
+        val entity = TodaySessionEntity(
+            id = "current",
+            sessionId = state.todaySessionId,
+            status = state.todaySessionStatus.name,
+            goal = state.todayGoal.name,
+            totalMinutes = state.todaySessionMinutes,
+            selectedStarterTaskId = state.todaySelectedStarterTaskId,
+            stepsJson = sessionJson.encodeToString(state.todayPlanSteps),
+            deliberateSessionJson = sessionJson.encodeToString(state.todayDeliberateSession),
+            elapsedSeconds = state.todayElapsedSeconds,
+            reflectionNote = state.todayReflectionNote,
+            updatedAtEpochMs = System.currentTimeMillis(),
+        )
+        viewModelScope.launch {
+            try {
+                repository.saveTodaySession(entity)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep UI responsive even if storage write fails transiently.
+            }
+        }
+    }
+
+    fun dismissTodayRestoredNotice() {
+        _uiState.update { it.copy(todayRestoredNotice = false) }
+    }
+
+    fun startTodaySession() {
+        _uiState.update {
+            it.copy(
+                todaySessionStatus = SessionStatus.ACTIVE,
+                todayRestoredNotice = false,
+                statusMessage = "Practice session active — take your time.",
+            )
+        }
+        persistCurrentTodaySession()
+    }
+
+    fun pauseTodaySession() {
+        stopPlayback()
+        _uiState.update { it.copy(todaySessionStatus = SessionStatus.PAUSED) }
+        persistCurrentTodaySession()
+    }
+
+    fun completeTodaySession() {
+        stopPlayback()
+        val state = _uiState.value
+        val summary = TodayPracticePlanner.summarizeActiveVsReview(state.todayPlanSteps, state.todayElapsedSeconds)
+        _uiState.update {
+            it.copy(
+                todaySessionStatus = SessionStatus.COMPLETED,
+                todayRestoredNotice = false,
+                statusMessage = "Session complete: ${summary.completedSteps}/${state.todayPlanSteps.size} steps done.",
+            )
+        }
+        persistCurrentTodaySession()
+        viewModelScope.launch {
+            try {
+                repository.recordPracticeLog(
+                    mode = "Today Session",
+                    summary = "${state.todayGoal.label} · ${summary.completedSteps} completed · ${summary.skippedSteps} skipped",
+                    scorePercent = if (state.todayPlanSteps.isNotEmpty()) {
+                        (summary.completedSteps * 100) / state.todayPlanSteps.size
+                    } else 100,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Non-fatal
+            }
+        }
+    }
+
+    fun discardTodaySession() {
+        stopPlayback()
+        val state = _uiState.value
+        val starter = state.activeStarterTask
         _uiState.update { current ->
             current.copy(
-                todaySessionMinutes = minutes.coerceIn(TodayPracticePlanner.MIN_CUSTOM_MINUTES, TodayPracticePlanner.MAX_CUSTOM_MINUTES),
+                todaySessionId = "session_${System.currentTimeMillis()}",
+                todaySessionStatus = SessionStatus.PROPOSED,
+                todayElapsedSeconds = 0,
+                todayReflectionNote = "",
+                todayRestoredNotice = false,
+                starterCompletedMessage = null,
                 todayPlanSteps = TodayPracticePlanner.buildPlan(
                     goal = current.todayGoal,
-                    totalMinutes = minutes,
+                    totalMinutes = current.todaySessionMinutes,
                     dueReviewCount = current.masteryDueCount,
                     nextLessonTitle = current.nextRecommendedLesson?.title,
                     starterTask = starter,
                 ),
+                todayDeliberateSession = DeliberatePracticeSession(targetBpm = starter.defaultBpm),
             )
         }
+        viewModelScope.launch { repository.clearTodaySession() }
+    }
+
+    fun updateTodayReflection(note: String) {
+        _uiState.update { it.copy(todayReflectionNote = note) }
+        persistCurrentTodaySession()
+    }
+
+    fun selectTodayDuration(minutes: Int) {
+        val clamped = minutes.coerceIn(TodayPracticePlanner.MIN_CUSTOM_MINUTES, TodayPracticePlanner.MAX_CUSTOM_MINUTES)
+        _uiState.update { current ->
+            val starter = current.activeStarterTask
+            val proposed = TodayPracticePlanner.buildPlan(
+                goal = current.todayGoal,
+                totalMinutes = clamped,
+                dueReviewCount = current.masteryDueCount,
+                nextLessonTitle = current.nextRecommendedLesson?.title,
+                starterTask = starter,
+            )
+            // Preserve completed/skipped/reordered state (Workstream A1).
+            current.copy(
+                todaySessionMinutes = clamped,
+                todayPlanSteps = TodayPracticePlanner.reconcilePlanSteps(current.todayPlanSteps, proposed),
+            )
+        }
+        persistCurrentTodaySession()
     }
 
     fun selectTodayGoal(goal: LearnerGoal) {
         _uiState.update { current ->
-            val starter = TodayPracticePlanner.starterTasks.firstOrNull { it.id == current.todaySelectedStarterTaskId }
-                ?: TodayPracticePlanner.starterTasks.first()
+            val starter = current.activeStarterTask
+            val proposed = TodayPracticePlanner.buildPlan(
+                goal = goal,
+                totalMinutes = current.todaySessionMinutes,
+                dueReviewCount = current.masteryDueCount,
+                nextLessonTitle = current.nextRecommendedLesson?.title,
+                starterTask = starter,
+            )
             current.copy(
                 todayGoal = goal,
-                todayPlanSteps = TodayPracticePlanner.buildPlan(
-                    goal = goal,
-                    totalMinutes = current.todaySessionMinutes,
-                    dueReviewCount = current.masteryDueCount,
-                    nextLessonTitle = current.nextRecommendedLesson?.title,
-                    starterTask = starter,
-                ),
+                todayPlanSteps = TodayPracticePlanner.reconcilePlanSteps(current.todayPlanSteps, proposed),
             )
         }
+        persistCurrentTodaySession()
     }
 
     fun selectStarterPlayTask(taskId: String) {
         val task = TodayPracticePlanner.starterTasks.firstOrNull { it.id == taskId } ?: return
+        stopPlayback()
         _uiState.update { current ->
+            val proposed = TodayPracticePlanner.buildPlan(
+                goal = current.todayGoal,
+                totalMinutes = current.todaySessionMinutes,
+                dueReviewCount = current.masteryDueCount,
+                nextLessonTitle = current.nextRecommendedLesson?.title,
+                starterTask = task,
+            )
             current.copy(
                 todaySelectedStarterTaskId = task.id,
+                starterPlayBpm = task.defaultBpm,
+                starterPlayMode = task.mode,
+                starterCurrentBeat = 0f,
+                starterCurrentCue = task.events.firstOrNull()?.cueLabel,
+                starterCompletedMessage = null,
                 todayDeliberateSession = DeliberatePracticeSession(targetBpm = task.defaultBpm),
-                todayPlanSteps = TodayPracticePlanner.buildPlan(
-                    goal = current.todayGoal,
-                    totalMinutes = current.todaySessionMinutes,
-                    dueReviewCount = current.masteryDueCount,
-                    nextLessonTitle = current.nextRecommendedLesson?.title,
-                    starterTask = task,
-                ),
+                todayPlanSteps = TodayPracticePlanner.reconcilePlanSteps(current.todayPlanSteps, proposed),
+            )
+        }
+        persistCurrentTodaySession()
+    }
+
+    fun selectStarterPlayMode(mode: StarterTaskMode) {
+        _uiState.update { current ->
+            val autoHide = if (mode == StarterTaskMode.PERFORMANCE) true else current.starterMix.hideHints
+            current.copy(
+                starterPlayMode = mode,
+                starterMix = current.starterMix.copy(hideHints = autoHide),
             )
         }
     }
 
-    fun launchStarterPlayTask(task: StarterPlayTask) {
+    fun updateStarterPlayBpm(bpm: Int) {
+        val task = _uiState.value.activeStarterTask
+        _uiState.update { it.copy(starterPlayBpm = bpm.coerceIn(task.minBpm, task.maxBpm)) }
+    }
+
+    fun updateStarterMix(transform: (StarterPlaybackMix) -> StarterPlaybackMix) {
+        _uiState.update { it.copy(starterMix = transform(it.starterMix)) }
+    }
+
+    /** Plays the actual musical events of the selected starter task with count-in, backing, guide, click, and loop. */
+    fun toggleStarterTaskPlayback() {
+        if (_uiState.value.isPlayingStarterTask) {
+            stopPlayback()
+            return
+        }
         stopPlayback()
-        selectStarterPlayTask(task.id)
+        val state = _uiState.value
+        val task = state.activeStarterTask
+        val bpm = state.starterPlayBpm.coerceIn(task.minBpm, task.maxBpm)
+        val beatMs = (60_000.0 / bpm * (4.0 / task.timeSignature.denominator)).toLong().coerceAtLeast(120L)
+        val startElapsed = state.todayElapsedSeconds
+        val startedAtNanos = rhythmClock.nowNanos()
+
         _uiState.update {
             it.copy(
-                keySignature = task.keySignature,
-                rightHandStyle = task.rightHandStyle,
-                rhythmBpm = task.defaultBpm,
-                rhythmTimeSignature = task.timeSignature,
-                destination = AppDestination.DRILL,
-                drillSubTab = DrillSubTab.RHYTHM,
-                statusMessage = "Ready to play: ${task.title} (${task.defaultBpm} BPM, ${task.timeSignature.label})",
+                isPlayingStarterTask = true,
+                todaySessionStatus = SessionStatus.ACTIVE,
+                starterCompletedMessage = null,
+                starterCountInRemaining = task.countInBeats,
+                starterCurrentBeat = 0f,
+                starterCurrentCue = "Count-in…",
             )
         }
+        persistCurrentTodaySession()
+
+        starterPlaybackJob = viewModelScope.launch {
+            // 1. Count-in
+            for (c in task.countInBeats downTo 1) {
+                if (!isActive || !_uiState.value.isPlayingStarterTask) return@launch
+                _uiState.update { it.copy(starterCountInRemaining = c, starterCurrentCue = "Count-in: $c") }
+                if (_uiState.value.audioEnabled && _uiState.value.starterMix.clickEnabled) {
+                    audioPlayer.playMetronomeClick(accent = c == task.countInBeats, isBeat = true)
+                }
+                delay(beatMs)
+            }
+            _uiState.update { it.copy(starterCountInRemaining = 0) }
+
+            // 2. Musical playback loop
+            do {
+                var beat = 0f
+                while (isActive && _uiState.value.isPlayingStarterTask && beat < task.totalBeats) {
+                    val live = _uiState.value
+                    val mix = live.starterMix
+                    val activeEvent = task.events.firstOrNull { it.beatOffset <= beat && beat < it.beatOffset + it.durationBeats }
+                    val cueText = when {
+                        mix.hideHints -> "Listening & playing — hints hidden"
+                        activeEvent != null -> activeEvent.cueLabel
+                        else -> task.chordCue ?: task.title
+                    }
+                    val elapsedSec = startElapsed + ((rhythmClock.nowNanos() - startedAtNanos) / 1_000_000_000L).toInt().coerceAtLeast(0)
+                    _uiState.update {
+                        it.copy(
+                            starterCurrentBeat = beat,
+                            starterCurrentCue = cueText,
+                            todayElapsedSeconds = elapsedSec,
+                        )
+                    }
+
+                    if (live.audioEnabled) {
+                        // Click track
+                        if (mix.clickEnabled) {
+                            val unitIdx = (beat.toInt() % task.timeSignature.beatsPerMeasure)
+                            val isDown = unitIdx == 0
+                            audioPlayer.playMetronomeClick(accent = isDown, isBeat = true)
+                        }
+                        // Fire event on its exact starting beat
+                        val starting = task.events.firstOrNull { it.beatOffset == beat }
+                        if (starting != null) {
+                            val durMs = (starting.durationBeats * beatMs).toLong().coerceAtLeast(220L)
+                            val pitches = mutableListOf<Pair<Int, Long>>()
+                            if (mix.backingEnabled) {
+                                starting.bassMidi?.let { pitches += it to durMs }
+                                starting.chordMidis.forEach { midi -> pitches += midi to durMs }
+                            }
+                            if (mix.guideEnabled && starting.guideMidi != null) {
+                                pitches += starting.guideMidi to (durMs * 9L / 10L).coerceAtLeast(180L)
+                            }
+                            if (pitches.isNotEmpty()) {
+                                audioPlayer.playTimedPitches(pitches)
+                            }
+                        }
+                    }
+                    delay(beatMs)
+                    beat += 1f
+                }
+            } while (isActive && _uiState.value.isPlayingStarterTask && _uiState.value.starterMix.loopEnabled)
+
+            if (isActive && _uiState.value.isPlayingStarterTask) {
+                val msg = when (_uiState.value.starterPlayMode) {
+                    StarterTaskMode.FREE_EXPLORE -> "You made music — free exploration finished (ungraded)."
+                    StarterTaskMode.GUIDED_CHALLENGE -> "You made music — completed '${task.title}'!"
+                    StarterTaskMode.PERFORMANCE -> "You made music — full play-through complete!"
+                }
+                _uiState.update {
+                    it.copy(
+                        isPlayingStarterTask = false,
+                        starterCurrentBeat = 0f,
+                        starterCompletedMessage = msg,
+                    )
+                }
+                persistCurrentTodaySession()
+            }
+        }
+    }
+
+    fun launchStarterPlayTask(task: StarterPlayTask) {
+        selectStarterPlayTask(task.id)
+        _uiState.update { it.copy(destination = AppDestination.TODAY) }
+        toggleStarterTaskPlayback()
     }
 
     fun moveTodayStep(fromIndex: Int, toIndex: Int) {
         _uiState.update { current ->
             current.copy(todayPlanSteps = TodayPracticePlanner.moveStep(current.todayPlanSteps, fromIndex, toIndex))
         }
+        persistCurrentTodaySession()
     }
 
     fun toggleTodayStepCompleted(stepId: String) {
@@ -1786,6 +2124,7 @@ class GuitarTrainerViewModel(
                 }
             )
         }
+        persistCurrentTodaySession()
     }
 
     fun skipTodayStep(stepId: String) {
@@ -1796,17 +2135,21 @@ class GuitarTrainerViewModel(
                 }
             )
         }
+        persistCurrentTodaySession()
     }
 
     fun selectTodayLadderIndex(index: Int) {
         _uiState.update { current ->
-            val maxIdx = current.todayDeliberateSession.ladderBpms.lastIndex
+            val updated = TodayPracticePlanner.selectLadderIndex(current.todayDeliberateSession, index)
             current.copy(
-                todayDeliberateSession = current.todayDeliberateSession.copy(
-                    currentLadderIndex = index.coerceIn(0, maxIdx)
-                )
+                todayDeliberateSession = updated,
+                starterPlayBpm = updated.activeBpm.coerceIn(
+                    current.activeStarterTask.minBpm,
+                    current.activeStarterTask.maxBpm,
+                ),
             )
         }
+        persistCurrentTodaySession()
     }
 
     fun recordTodayRepetitionOutcome(clean: Boolean) {
@@ -1815,23 +2158,27 @@ class GuitarTrainerViewModel(
                 todayDeliberateSession = TodayPracticePlanner.recordRepetition(current.todayDeliberateSession, clean)
             )
         }
+        persistCurrentTodaySession()
     }
 
     fun savePersonalSongCard(card: PersonalSongCard) {
         if (card.title.isBlank()) return
+        val stamped = card.copy(updatedAtEpochMs = if (card.updatedAtEpochMs > 0L) card.updatedAtEpochMs else System.currentTimeMillis())
         _uiState.update { current ->
-            val remaining = current.personalSongCards.filterNot { it.id == card.id }
+            val remaining = current.personalSongCards.filterNot { it.id == stamped.id }
             current.copy(
-                personalSongCards = listOf(card) + remaining,
-                statusMessage = "Saved private song card '${card.title}' locally.",
+                personalSongCards = listOf(stamped) + remaining,
+                statusMessage = "Saved private song card '${stamped.title}' locally.",
             )
         }
+        viewModelScope.launch { repository.upsertPersonalSongCard(stamped) }
     }
 
     fun removePersonalSongCard(cardId: String) {
         _uiState.update { current ->
             current.copy(personalSongCards = current.personalSongCards.filterNot { it.id == cardId })
         }
+        viewModelScope.launch { repository.deletePersonalSongCard(cardId) }
     }
 
     fun clearStatusMessage() {
@@ -1866,10 +2213,19 @@ class GuitarTrainerViewModel(
         private val audioPlayer: GuitarAudioPlayer,
         private val initialRightHandStyle: RightHandStyle = RightHandStyle.PICK,
         private val persistRightHandStyle: (RightHandStyle) -> Unit = {},
+        private val initialHighContrast: Boolean = false,
+        private val persistHighContrast: (Boolean) -> Unit = {},
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GuitarTrainerViewModel(repository, audioPlayer, initialRightHandStyle = initialRightHandStyle, persistRightHandStyle = persistRightHandStyle) as T
+            return GuitarTrainerViewModel(
+                repository = repository,
+                audioPlayer = audioPlayer,
+                initialRightHandStyle = initialRightHandStyle,
+                persistRightHandStyle = persistRightHandStyle,
+                initialHighContrast = initialHighContrast,
+                persistHighContrast = persistHighContrast,
+            ) as T
         }
     }
 }

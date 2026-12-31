@@ -41,15 +41,22 @@ class MainActivity : ComponentActivity() {
             db.practiceLogDao(),
             db.spacedRepetitionDao(),
             database = db,
+            todaySessionDao = db.todaySessionDao(),
+            personalSongCardDao = db.personalSongCardDao(),
         )
         val practicePreferences = applicationContext.getSharedPreferences("practice_preferences", MODE_PRIVATE)
         val initialStyle = RightHandStyle.entries.firstOrNull {
             it.name == practicePreferences.getString("right_hand_style", null)
         } ?: RightHandStyle.PICK
+        val initialHighContrast = practicePreferences.getBoolean("high_contrast_enabled", false)
         GuitarTrainerViewModel.Factory(repo, AndroidGuitarAudioPlayer(),
             initialRightHandStyle = initialStyle,
             persistRightHandStyle = { style ->
                 practicePreferences.edit().putString("right_hand_style", style.name).apply()
+            },
+            initialHighContrast = initialHighContrast,
+            persistHighContrast = { enabled ->
+                practicePreferences.edit().putBoolean("high_contrast_enabled", enabled).apply()
             },
         )
     }
@@ -151,7 +158,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val foldingFeature by foldingFlow.collectAsState(initial = null)
-            GuitarTrainerTheme {
+            val uiState by viewModel.uiState.collectAsState()
+            GuitarTrainerTheme(highContrast = uiState.highContrastEnabled) {
                 GuitarTrainerApp(
                     viewModel = viewModel,
                     foldingFeature = foldingFeature,

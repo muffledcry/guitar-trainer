@@ -200,6 +200,7 @@ class AdaptiveDesktopUiTest {
     fun compactTunerDestinationIsAccessibleWithoutStartingMicrophone() {
         val vm = createViewModel()
         composeRule.setContent { GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) } }
+        composeRule.onNodeWithContentDescription("More Options").performClick()
         composeRule.onNodeWithText("Tuner").performClick()
         composeRule.onNodeWithText("Guitar Tuner").assertIsDisplayed()
         composeRule.onNodeWithText("Tuning preset").assertIsDisplayed()
