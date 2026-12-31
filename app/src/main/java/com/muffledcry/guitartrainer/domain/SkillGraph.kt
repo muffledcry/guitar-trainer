@@ -347,6 +347,10 @@ object SkillGraph {
     fun byId(id: String, graph: List<SkillNode> = nodes): SkillNode? =
         graph.firstOrNull { it.id == id }
 
+    /** Maps an existing LessonCatalog ID to its primary competency ID. */
+    fun skillIdForLesson(lessonId: String): String? =
+        nodes.firstOrNull { lessonId in it.lessonIds }?.id
+
     /** Validates duplicate IDs, missing prerequisite references, and cycles (3-color DFS). */
     fun validateGraph(graph: List<SkillNode> = nodes): List<String> {
         val errors = mutableListOf<String>()
@@ -521,7 +525,8 @@ object SkillGraph {
             }
         }
 
-        // 2. Assessed logs: prefer explicit [skill:ID] tag; otherwise conservative legacy attribution.
+        // 2. Assessed logs: ONLY explicit [skill:ID] tags count as reliable attribution.
+        //    Legacy keyword matches are conservatively marked ambiguous (and skipped if >1 skill matches).
         val assessedModes = setOf("Drill", "Fretboard Mastery", "Ear Training", "Lesson")
         val groupedLogs = mutableMapOf<String, MutableList<Pair<PracticeLogEntity, Boolean>>>()
         practiceLogs
@@ -532,60 +537,72 @@ object SkillGraph {
                     groupedLogs.getOrPut(structured) { mutableListOf() }.add(log to false)
                 } else {
                     val lower = log.summary.lowercase()
-                    val byKeyword = nodes.firstOrNull { node ->
+                    val keywordMatches = nodes.filter { node ->
                         node.summaryKeywords.any { kw -> lower.contains(kw) }
                     }
-                    if (byKeyword != null) {
-                        groupedLogs.getOrPut(byKeyword.id) { mutableListOf() }.add(log to false)
-                    } else {
-                        val byMode = nodes.firstOrNull { it.assessedMode == log.mode }
-                        if (byMode != null) {
-                            groupedLogs.getOrPut(byMode.id) { mutableListOf() }.add(log to true)
+                    when {
+                        keywordMatches.size == 1 ->
+                            groupedLogs.getOrPut(keywordMatches.single().id) { mutableListOf() }.add(log to true)
+                        keywordMatches.size > 1 -> Unit // Ambiguous multi-skill match: never guess first entry.
+                        else -> {
+                            val byMode = nodes.firstOrNull { it.assessedMode == log.mode }
+                            if (byMode != null) {
+                                groupedLogs.getOrPut(byMode.id) { mutableListOf() }.add(log to true)
+                            }
                         }
                     }
                 }
             }
 
         groupedLogs.forEach { (skillId, entries) ->
-            val recent = entries.sortedByDescending { it.first.timestampEpochMs }.take(5)
-            val scores = recent.map { it.first.scorePercent }
+            val sortedAll = entries.sortedByDescending { it.first.timestampEpochMs }.take(5)
+            val reliableEntries = sortedAll.filter { !it.second }
+            val evalPool = if (reliableEntries.isNotEmpty()) reliableEntries else sortedAll
+            val scores = evalPool.map { it.first.scorePercent }
             val avg = scores.average().toInt()
-            val latestMs = recent.maxOfOrNull { it.first.timestampEpochMs } ?: 0L
+            val latestMs = evalPool.maxOfOrNull { it.first.timestampEpochMs } ?: 0L
             val isStale = latestMs > 0L && (nowMs - latestMs) > staleAfterMs
             val hasContradiction = scores.any { it < 65 } && scores.any { it >= 85 }
-            val allAmbiguous = recent.all { it.second }
+            val onlyAmbiguous = reliableEntries.isEmpty()
             val status = when {
                 isStale -> SkillEvidenceStatus.STALE
                 hasContradiction -> SkillEvidenceStatus.NEEDS_WORK
-                allAmbiguous && avg >= 80 -> SkillEvidenceStatus.AMBIGUOUS
                 avg < 75 -> SkillEvidenceStatus.NEEDS_WORK
-                recent.size >= 2 && avg >= 80 -> SkillEvidenceStatus.DEMONSTRATED
-                recent.size == 1 && avg >= 90 -> SkillEvidenceStatus.DEMONSTRATED
-                avg in 75..79 -> SkillEvidenceStatus.INSUFFICIENT
+                onlyAmbiguous -> SkillEvidenceStatus.AMBIGUOUS
+                evalPool.size >= 2 && avg >= 80 -> SkillEvidenceStatus.DEMONSTRATED
+                evalPool.size == 1 && avg >= 90 -> SkillEvidenceStatus.DEMONSTRATED
                 else -> SkillEvidenceStatus.INSUFFICIENT
             }
             result[skillId] = SkillEvidence(
                 skillId = skillId,
                 status = status,
                 accuracyPercent = avg,
-                attempts = entries.size,
+                attempts = evalPool.size,
                 lastEvidenceEpochMs = latestMs,
-                source = "logs:${recent.first().first.mode}",
-                isAmbiguous = allAmbiguous,
+                source = "logs:${evalPool.first().first.mode}",
+                isAmbiguous = onlyAmbiguous,
             )
         }
 
-        // 3. Overdue #10 spaced-repetition cards map strictly via valid scopeKey (never default unknown).
-        spacedCards
-            .filter { it.isDue(nowMs) && it.attempts > 0 }
+        // 3. #10 spaced-repetition cards:
+        //    - Non-due cards successfully reassessed after >=3 days & streak>=2 establish RETAINED.
+        //    - Overdue cards mark review-due status WITHOUT ever establishing RETAINED.
+        val mappedCards = spacedCards
+            .filter { it.attempts > 0 }
             .mapNotNull { card -> skillIdForScopeKey(card.scopeKey)?.let { it to card } }
             .groupBy({ it.first }, { it.second })
-            .forEach { (skillId, dueCards) ->
-                val existing = result[skillId]
+
+        mappedCards.forEach { (skillId, cards) ->
+            val dueCards = cards.filter { it.isDue(nowMs) }
+            val retainedCards = cards.filter { card ->
+                val acc = (card.correct * 100) / card.attempts.coerceAtLeast(1)
+                !card.isDue(nowMs) && card.intervalDays >= 3 && card.streak >= 2 && acc >= 80
+            }
+            val existing = result[skillId]
+            if (dueCards.isNotEmpty()) {
                 val avg = dueCards.map { (it.correct * 100) / it.attempts.coerceAtLeast(1) }.average().toInt()
                 val latestMs = dueCards.maxOfOrNull { it.lastReviewedEpochMs } ?: 0L
-                // Review-due status stays distinct from weak performance unless accuracy < 75%.
-                val status = if (avg < 75) SkillEvidenceStatus.NEEDS_WORK else (existing?.status ?: SkillEvidenceStatus.RETAINED)
+                val status = if (avg < 75) SkillEvidenceStatus.NEEDS_WORK else (existing?.status ?: SkillEvidenceStatus.INSUFFICIENT)
                 result[skillId] = SkillEvidence(
                     skillId = skillId,
                     status = status,
@@ -594,7 +611,19 @@ object SkillGraph {
                     lastEvidenceEpochMs = maxOf(existing?.lastEvidenceEpochMs ?: 0L, latestMs),
                     source = "sr_due:${dueCards.size}",
                 )
+            } else if (retainedCards.isNotEmpty() && existing?.status != SkillEvidenceStatus.NEEDS_WORK) {
+                val avg = retainedCards.map { (it.correct * 100) / it.attempts.coerceAtLeast(1) }.average().toInt()
+                val latestMs = retainedCards.maxOfOrNull { it.lastReviewedEpochMs } ?: 0L
+                result[skillId] = SkillEvidence(
+                    skillId = skillId,
+                    status = SkillEvidenceStatus.RETAINED,
+                    accuracyPercent = avg,
+                    attempts = retainedCards.sumOf { it.attempts },
+                    lastEvidenceEpochMs = maxOf(existing?.lastEvidenceEpochMs ?: 0L, latestMs),
+                    source = "sr_retained:${retainedCards.size}",
+                )
             }
+        }
 
         return result
     }
@@ -744,7 +773,10 @@ object SkillGraph {
         val placementTarget = compatible.firstOrNull { node ->
             goal in node.goals && node.id !in selfReportedPassed
         } ?: compatible.firstOrNull { it.id !in selfReportedPassed } ?: compatible.last()
-        val ready = compatible.filter { it.id !in selfReportedPassed }.map { it.id }
+        // Actual readiness strictly reflects prerequisite satisfaction, not merely !selfReported.
+        val ready = compatible
+            .filter { missingPrerequisites(it, baseEvidence, nowMs).isEmpty() && it.id !in selfReportedPassed }
+            .map { it.id }
         val skipped = compatible.filter { it.stage == 1 && it.id in selfReportedPassed }.map { it.id }
         val rationale = if (selfReportedPassed.isEmpty()) {
             "Starting cleanly at '${placementTarget.title}' (no self-reported prior skills)."

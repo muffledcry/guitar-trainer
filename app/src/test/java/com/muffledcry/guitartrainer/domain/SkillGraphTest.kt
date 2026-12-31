@@ -125,6 +125,71 @@ class SkillGraphTest {
         assertTrue(result.rationale.contains("distinct from demonstrated mastery"))
         // Self-reported items must NOT satisfy DEMONSTRATED_ONLY prerequisites silently.
         assertTrue(result.missingPrerequisiteIds.isNotEmpty())
+        // readySkillIds MUST reflect actual prerequisite satisfaction (not just !selfReported).
+        assertFalse(result.readySkillIds.contains("PERF.REPERTOIRE"))
+    }
+
+    @Test
+    fun legacyKeywordAndMultiMatch_neverElevateToDemonstrated() {
+        val logs = listOf(
+            // Single legacy keyword match without [skill:ID] -> AMBIGUOUS (never DEMONSTRATED).
+            PracticeLogEntity(1, "Lesson", "Open chord Em downbeat", 95, nowMs - 3_000L),
+            // Matches BOTH TIME.COMPOUND ("6/8") and TECH.FINGERSTYLE ("fingerstyle") -> skipped.
+            PracticeLogEntity(2, "Lesson", "6/8 fingerstyle study", 98, nowMs - 2_000L),
+            // Reliable [skill:READ.POS1] at 76% (1 obs) + ambiguous legacy 99% -> reliable wins (INSUFFICIENT, NOT inflated!).
+            PracticeLogEntity(3, "Drill", "[skill:READ.POS1] Sight-reading check", 76, nowMs - 1_500L),
+            PracticeLogEntity(4, "Drill", "Legacy sight-reading check", 99, nowMs - 1_000L),
+        )
+        val evidence = SkillGraph.buildSkillEvidenceMap(emptySet(), logs, emptyList(), nowMs)
+        assertEquals(SkillEvidenceStatus.AMBIGUOUS, evidence["HARM.CHORD.OPEN"]?.status)
+        assertNull(evidence["TIME.COMPOUND"])
+        assertNull(evidence["TECH.FINGERSTYLE"])
+        assertEquals(SkillEvidenceStatus.INSUFFICIENT, evidence["READ.POS1"]?.status)
+    }
+
+    @Test
+    fun overdueCard_neverEstablishesRetained_whileNonDueIntervalCardDoes() {
+        val overdueHighAcc = SpacedRepetitionCard(
+            scopeKey = "STANDARD:0-5:STAFF_TO_FRET",
+            midi = 64,
+            attempts = 5,
+            correct = 5,
+            streak = 3,
+            intervalDays = 7,
+            lastReviewedEpochMs = nowMs - 10L * SpacedRepetitionScheduler.DAY_MS,
+            nextReviewDueEpochMs = nowMs - 1_000L,
+        )
+        val overdueEv = SkillGraph.buildSkillEvidenceMap(emptySet(), emptyList(), listOf(overdueHighAcc), nowMs)
+        assertEquals(SkillEvidenceStatus.INSUFFICIENT, overdueEv["READ.POS1"]?.status)
+
+        val nonDueRetained = overdueHighAcc.copy(
+            nextReviewDueEpochMs = nowMs + 5L * SpacedRepetitionScheduler.DAY_MS,
+        )
+        val retainedEv = SkillGraph.buildSkillEvidenceMap(emptySet(), emptyList(), listOf(nonDueRetained), nowMs)
+        assertEquals(SkillEvidenceStatus.RETAINED, retainedEv["READ.POS1"]?.status)
+    }
+
+    @Test
+    fun recommendTodayActivity_usesSkillDiagnosisAndExposesTransferTask() {
+        val node = SkillGraph.byId("EAR.DEGREE")!!
+        val diag = SkillWeaknessDiagnosis(
+            skill = node,
+            reason = "Ear weakness",
+            evidenceBasis = "EAR.DEGREE: logs:Ear Training (55% recent)",
+            isPrerequisiteGap = false,
+            cycleStage = LearningCycleStage.ISOLATE,
+        )
+        val rec = TodayPracticePlanner.recommendTodayActivity(
+            goal = LearnerGoal.GENERAL_FOUNDATION,
+            totalMinutes = 15,
+            dueReviewCount = 0,
+            completedLessonsCount = 3,
+            recentAccuracyPercent = 72,
+            skillDiagnosis = diag,
+        )
+        assertEquals("starter_04_call_response", rec.taskId)
+        assertEquals("starter_06_full_study", rec.transferTaskId)
+        assertEquals(LearningCycleStage.ISOLATE, rec.cycleStage)
     }
 
     @Test

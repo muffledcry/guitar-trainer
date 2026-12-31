@@ -1574,9 +1574,10 @@ class GuitarTrainerViewModel(
         }
         viewModelScope.launch {
             if (scorePercent >= 80) repository.recordLessonCompletion(lesson.id, scorePercent)
+            val skillTag = SkillGraph.skillIdForLesson(lesson.id)?.let { "[skill:$it] " }.orEmpty()
             repository.recordPracticeLog(
                 mode = "Lesson",
-                summary = "Lesson ${lesson.number}: ${lesson.title}",
+                summary = "${skillTag}Lesson ${lesson.number}: ${lesson.title}",
                 scorePercent = scorePercent,
             )
         }
@@ -1652,7 +1653,7 @@ class GuitarTrainerViewModel(
             viewModelScope.launch {
                 repository.recordPracticeLog(
                     mode = "Ear Training",
-                    summary = "${q.mode.label} (${state.keySignature.displayName})",
+                    summary = "[skill:EAR.DEGREE] ${q.mode.label} (${state.keySignature.displayName})",
                     scorePercent = pct,
                 )
             }
@@ -1737,7 +1738,7 @@ class GuitarTrainerViewModel(
             viewModelScope.launch {
                 repository.recordPracticeLog(
                     mode = "Drill",
-                    summary = "Sight-reading drill (${state.keySignature.displayName} key)",
+                    summary = "[skill:READ.POS1] Sight-reading drill (${state.keySignature.displayName} key)",
                     scorePercent = pct,
                 )
             }
@@ -1816,9 +1817,11 @@ class GuitarTrainerViewModel(
         if (!old.complete && next.complete) {
             viewModelScope.launch {
                 try {
+                    val skillTag = SkillGraph.skillIdForScopeKey(SpacedRepetitionScheduler.scopeKey(next.config))
+                        ?.let { "[skill:$it] " }.orEmpty()
                     repository.recordPracticeLog(
                         mode = "Fretboard Mastery",
-                        summary = "${next.config.mode.label} · ${next.config.tuning.displayName} · frets ${next.config.firstFret}–${next.config.lastFret} · ${next.correct}/${next.answered}",
+                        summary = "${skillTag}${next.config.mode.label} · ${next.config.tuning.displayName} · frets ${next.config.firstFret}–${next.config.lastFret} · ${next.correct}/${next.answered}",
                         scorePercent = next.accuracy,
                     )
                 } catch (cancelled: CancellationException) {

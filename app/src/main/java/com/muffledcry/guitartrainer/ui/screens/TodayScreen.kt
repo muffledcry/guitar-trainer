@@ -547,12 +547,16 @@ fun TodayScreen(
             }
 
             OptionalPlacementAndProgressCard(
-                completedLessonsCount = state.completedLessonsCount,
-                totalLessonsCount = com.muffledcry.guitartrainer.domain.LessonCatalog.allLessons.size,
+                completedLessonIds = state.completedLessonIds,
+                evidenceBySkill = state.skillEvidenceBySkill,
                 currentGoal = state.todayGoal,
                 currentStage = state.todayLearningCycleStage,
                 onLaunchTransfer = viewModel::launchTransferTask,
                 onApplyPlacement = { probes -> viewModel.applySkillPlacement(probes) },
+                onLaunchProbe = { subTab ->
+                    viewModel.selectDestination(AppDestination.DRILL)
+                    viewModel.selectDrillSubTab(subTab)
+                },
             )
             OptionalReminderCard()
         }
@@ -726,18 +730,20 @@ private fun OptionalReminderCard() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OptionalPlacementAndProgressCard(
-    completedLessonsCount: Int,
-    totalLessonsCount: Int,
+    completedLessonIds: Set<String>,
+    evidenceBySkill: Map<String, com.muffledcry.guitartrainer.domain.SkillEvidence>,
     currentGoal: LearnerGoal,
     currentStage: LearningCycleStage,
     onLaunchTransfer: () -> Unit,
     onApplyPlacement: (Map<String, Boolean>) -> Unit,
+    onLaunchProbe: (DrillSubTab) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var tuneFamiliar by rememberSaveable { mutableStateOf(false) }
     var chordsFamiliar by rememberSaveable { mutableStateOf(false) }
     var readFamiliar by rememberSaveable { mutableStateOf(false) }
     var rhythmFamiliar by rememberSaveable { mutableStateOf(false) }
+    val totalLessonsCount = com.muffledcry.guitartrainer.domain.LessonCatalog.allLessons.size
 
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -757,7 +763,7 @@ private fun OptionalPlacementAndProgressCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Skill path & placement (optional)", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        text = "$completedLessonsCount/$totalLessonsCount lessons · ${SkillGraph.nodes.size} competencies · Step: ${currentStage.label}",
+                        text = "${completedLessonIds.size}/$totalLessonsCount lessons · ${SkillGraph.nodes.size} competencies · Step: ${currentStage.label}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -771,10 +777,31 @@ private fun OptionalPlacementAndProgressCard(
             }
             if (expanded) {
                 Text(
-                    text = "Self-report items guide your starting suggestion only (${currentGoal.label}) — they never record demonstrated mastery.",
+                    text = "Run a quick diagnostic probe (assessed) or check off self-report familiarity (guides starting point only for ${currentGoal.label} — never records mastery).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                ) {
+                    OutlinedButton(
+                        onClick = { onLaunchProbe(DrillSubTab.EAR_TRAINING) },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Ear probe") }
+                    OutlinedButton(
+                        onClick = { onLaunchProbe(DrillSubTab.SIGHT_READING) },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Reading probe") }
+                    OutlinedButton(
+                        onClick = { onLaunchProbe(DrillSubTab.MASTERY) },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Fretboard probe") }
+                    OutlinedButton(
+                        onClick = { onLaunchProbe(DrillSubTab.RHYTHM) },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Rhythm probe") }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
                     verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
@@ -825,6 +852,42 @@ private fun OptionalPlacementAndProgressCard(
                         onClick = onLaunchTransfer,
                         modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
                     ) { Text("Try transfer task") }
+                }
+                Text("Competency progress (12 areas)", style = MaterialTheme.typography.labelLarge)
+                SkillGraph.topologicalOrder().forEach { node ->
+                    val doneLessons = node.lessonIds.count { it in completedLessonIds }
+                    val ev = evidenceBySkill[node.id]
+                    val statusLabel = when {
+                        ev?.source?.startsWith("sr_due:") == true -> "Due for review"
+                        ev?.status == com.muffledcry.guitartrainer.domain.SkillEvidenceStatus.RETAINED -> "Retained"
+                        ev?.status == com.muffledcry.guitartrainer.domain.SkillEvidenceStatus.DEMONSTRATED -> "Demonstrated"
+                        ev?.status == com.muffledcry.guitartrainer.domain.SkillEvidenceStatus.NEEDS_WORK -> "Needs practice"
+                        ev?.status == com.muffledcry.guitartrainer.domain.SkillEvidenceStatus.STALE -> "Review soon"
+                        ev?.status == com.muffledcry.guitartrainer.domain.SkillEvidenceStatus.AMBIGUOUS -> "Needs fresh check"
+                        ev?.status == com.muffledcry.guitartrainer.domain.SkillEvidenceStatus.LESSON_ONLY -> "Encountered"
+                        ev?.status == com.muffledcry.guitartrainer.domain.SkillEvidenceStatus.SELF_REPORTED -> "Self-reported"
+                        SkillGraph.missingPrerequisites(node, evidenceBySkill).isEmpty() -> "Ready next"
+                        else -> "Locked by prereqs"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(node.title, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "${node.domain} · $doneLessons/${node.lessonIds.size} lessons",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }
