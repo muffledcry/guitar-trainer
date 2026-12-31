@@ -281,4 +281,116 @@ class TodaySessionIntegrationTest {
         assertNull(delegate.observeTodaySession().first())
         assertEquals("", vm.uiState.value.todayReflectionNote)
     }
+
+    @Test
+    fun onHostStop_pausesSessionAndExcludesBackgroundTime() = runTest {
+        var fakeNowNanos = 10_000_000_000L
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(
+            repository = repo,
+            audioPlayer = NoOpGuitarAudioPlayer(),
+            random = Random(9),
+            rhythmClock = RhythmClock { fakeNowNanos },
+        )
+        runCurrent()
+
+        vm.startTodaySession()
+        runCurrent()
+        assertEquals(SessionStatus.ACTIVE, vm.uiState.value.todaySessionStatus)
+
+        // Active for 12s
+        fakeNowNanos += 12_000_000_000L
+        vm.onHostStop()
+        runCurrent()
+        assertEquals(SessionStatus.PAUSED, vm.uiState.value.todaySessionStatus)
+        assertEquals(12, vm.uiState.value.todayElapsedSeconds)
+
+        // Backgrounded for 120s — must NOT count as practice time
+        fakeNowNanos += 120_000_000_000L
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(SessionStatus.PAUSED, vm.uiState.value.todaySessionStatus)
+        assertEquals(12, vm.uiState.value.todayElapsedSeconds)
+
+        // Explicit resume adds only subsequent active time
+        vm.startTodaySession()
+        runCurrent()
+        fakeNowNanos += 8_000_000_000L
+        vm.pauseTodaySession()
+        runCurrent()
+        assertEquals(20, vm.uiState.value.todayElapsedSeconds)
+    }
+
+    @Test
+    fun completeTodaySession_notSuppressedByImmediateDiscardAndFlushesExactlyOnce() = runTest {
+        val delegate = InMemoryGuitarTrainerRepository()
+        val completionStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseCompletion = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val trackingRepo = object : com.muffledcry.guitartrainer.data.GuitarTrainerRepository by delegate {
+            override suspend fun completeTodaySessionAtomically(
+                session: TodaySessionEntity,
+                log: com.muffledcry.guitartrainer.data.PracticeLogEntity,
+            ) {
+                completionStarted.complete(Unit)
+                releaseCompletion.await()
+                delegate.completeTodaySessionAtomically(session, log)
+            }
+        }
+
+        val vm = GuitarTrainerViewModel(trackingRepo, NoOpGuitarAudioPlayer(), Random(10))
+        runCurrent()
+        vm.startTodaySession()
+        runCurrent()
+
+        vm.completeTodaySession()
+        runCurrent()
+        completionStarted.await()
+        // Immediately discard to a new plan while completion transaction is in flight.
+        vm.discardTodaySession()
+        releaseCompletion.complete(Unit)
+        runCurrent()
+
+        val logs = delegate.observePracticeLogs().first()
+        assertEquals(1, logs.size)
+        assertEquals("Today Session", logs.single().mode)
+        assertEquals(com.muffledcry.guitartrainer.data.ProgressSnapshotMerger.UNGRADED_SCORE_SENTINEL, logs.single().scorePercent)
+        // New session slot was cleared cleanly after completion flushed.
+        assertNull(delegate.observeTodaySession().first())
+    }
+
+    @Test
+    fun completeTodaySession_failureRetainsRetryPathAndDoesNotClaimSaved() = runTest {
+        val delegate = InMemoryGuitarTrainerRepository()
+        var failNext = true
+        val flakyRepo = object : com.muffledcry.guitartrainer.data.GuitarTrainerRepository by delegate {
+            override suspend fun completeTodaySessionAtomically(
+                session: TodaySessionEntity,
+                log: com.muffledcry.guitartrainer.data.PracticeLogEntity,
+            ) {
+                if (failNext) throw IllegalStateException("disk full")
+                delegate.completeTodaySessionAtomically(session, log)
+            }
+        }
+
+        val vm = GuitarTrainerViewModel(flakyRepo, NoOpGuitarAudioPlayer(), Random(11))
+        runCurrent()
+        vm.startTodaySession()
+        runCurrent()
+
+        vm.completeTodaySession()
+        runCurrent()
+        assertTrue(vm.uiState.value.hasPendingCompletionSave)
+        assertNotNull(vm.uiState.value.todayPersistenceError)
+        assertTrue(vm.uiState.value.statusMessage?.contains("not yet saved") == true)
+        assertEquals(0, delegate.observePracticeLogs().first().size)
+
+        // Storage recovers -> retry commits completion exactly once.
+        failNext = false
+        vm.retryPendingCompletion()
+        runCurrent()
+        assertFalse(vm.uiState.value.hasPendingCompletionSave)
+        assertNull(vm.uiState.value.todayPersistenceError)
+        assertTrue(vm.uiState.value.statusMessage?.contains("Saved.") == true)
+        assertEquals(1, delegate.observePracticeLogs().first().size)
+    }
 }

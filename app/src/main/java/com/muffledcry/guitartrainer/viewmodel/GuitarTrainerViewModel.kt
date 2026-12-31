@@ -220,6 +220,7 @@ data class GuitarTrainerUiState(
     val todayReflectionNote: String = "",
     val todayRestoredNotice: Boolean = false,
     val todayPersistenceError: String? = null,
+    val hasPendingCompletionSave: Boolean = false,
     val todayGoal: LearnerGoal = LearnerGoal.GENERAL_FOUNDATION,
     val todaySessionMinutes: Int = 15,
     val todaySelectedStarterTaskId: String = TodayPracticePlanner.starterTasks.first().id,
@@ -527,6 +528,15 @@ class GuitarTrainerViewModel(
     private val sessionPersistenceMutex = Mutex()
     private var sessionActiveStartedNanos = -1L
     private var sessionTimerJob: Job? = null
+    private data class PendingCompletion(
+        val session: TodaySessionEntity,
+        val log: PracticeLogEntity,
+        val completedSteps: Int,
+        val totalSteps: Int,
+        val elapsedSeconds: Int,
+    )
+
+    private var pendingCompletion: PendingCompletion? = null
     private val completedTodaySessionIds = mutableSetOf<String>()
     private var progressionJob: Job? = null
     private var sheetPlaybackJob: Job? = null
@@ -1976,9 +1986,11 @@ class GuitarTrainerViewModel(
     }
 
     private fun persistCurrentTodaySession() {
+        val current = _uiState.value
+        if (pendingCompletion != null || current.todaySessionStatus == SessionStatus.COMPLETED) return
         hasRestoredTodaySession = true
         val gen = ++sessionPersistGeneration
-        val entity = buildTodaySessionEntity(_uiState.value)
+        val entity = buildTodaySessionEntity(current)
         viewModelScope.launch {
             sessionPersistenceMutex.withLock {
                 // Re-check generation inside the serialized mutex so a stale save can NEVER overwrite
@@ -2034,13 +2046,56 @@ class GuitarTrainerViewModel(
         persistCurrentTodaySession()
     }
 
+    private suspend fun flushPendingCompletionLocked(): Boolean {
+        val pending = pendingCompletion ?: return true
+        return try {
+            repository.completeTodaySessionAtomically(pending.session, pending.log)
+            pendingCompletion = null
+            completedTodaySessionIds += pending.session.sessionId
+            _uiState.update { current ->
+                if (current.todaySessionId == pending.session.sessionId) {
+                    current.copy(
+                        todayPersistenceError = null,
+                        hasPendingCompletionSave = false,
+                        statusMessage = "Session complete: ${pending.completedSteps}/${pending.totalSteps} activities (${pending.elapsedSeconds}s elapsed) · Saved.",
+                    )
+                } else {
+                    current.copy(hasPendingCompletionSave = false)
+                }
+            }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(
+                    hasPendingCompletionSave = true,
+                    todayPersistenceError = "Session finished locally, but durable save failed: ${error.message ?: "storage error"}",
+                    statusMessage = "Session finished locally — not yet saved.",
+                )
+            }
+            false
+        }
+    }
+
+    fun retryPendingCompletion() {
+        if (pendingCompletion == null) return
+        _uiState.update { it.copy(statusMessage = "Retrying durable session save…") }
+        viewModelScope.launch {
+            sessionPersistenceMutex.withLock {
+                flushPendingCompletionLocked()
+            }
+        }
+    }
+
     fun completeTodaySession() {
         val state = _uiState.value
-        // Strictly idempotent both in-memory and durably in the repository transaction.
-        if (state.todaySessionStatus == SessionStatus.COMPLETED || state.todaySessionId in completedTodaySessionIds) {
+        if (state.todaySessionId in completedTodaySessionIds) return
+        if (pendingCompletion?.session?.sessionId == state.todaySessionId) {
+            retryPendingCompletion()
             return
         }
-        completedTodaySessionIds += state.todaySessionId
+        if (state.todaySessionStatus == SessionStatus.COMPLETED) return
         stopPlayback()
         stopSessionTimer()
         val finalElapsed = _uiState.value.todayElapsedSeconds
@@ -2049,11 +2104,14 @@ class GuitarTrainerViewModel(
             it.copy(
                 todaySessionStatus = SessionStatus.COMPLETED,
                 todayRestoredNotice = false,
-                statusMessage = "Session complete: ${summary.completedSteps}/${state.todayPlanSteps.size} activities (${finalElapsed}s elapsed).",
+                todayPersistenceError = null,
+                hasPendingCompletionSave = true,
+                statusMessage = "Session complete — saving to history…",
             )
         }
         hasRestoredTodaySession = true
-        val gen = ++sessionPersistGeneration
+        // Invalidate any older ordinary saves queued before completion.
+        ++sessionPersistGeneration
         val completedEntity = buildTodaySessionEntity(updatedState)
         // Explicit ungraded sentinel (-1) so plan completion never distorts musical accuracy stats.
         val completionLog = PracticeLogEntity(
@@ -2062,20 +2120,16 @@ class GuitarTrainerViewModel(
             scorePercent = com.muffledcry.guitartrainer.data.ProgressSnapshotMerger.UNGRADED_SCORE_SENTINEL,
             timestampEpochMs = System.currentTimeMillis(),
         )
+        pendingCompletion = PendingCompletion(
+            session = completedEntity,
+            log = completionLog,
+            completedSteps = summary.completedSteps,
+            totalSteps = state.todayPlanSteps.size,
+            elapsedSeconds = finalElapsed,
+        )
         viewModelScope.launch {
             sessionPersistenceMutex.withLock {
-                if (gen != sessionPersistGeneration) return@withLock
-                try {
-                    repository.completeTodaySessionAtomically(completedEntity, completionLog)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    if (gen == sessionPersistGeneration) {
-                        _uiState.update {
-                            it.copy(todayPersistenceError = "Session completed, but durable save failed: ${error.message ?: "storage error"}")
-                        }
-                    }
-                }
+                flushPendingCompletionLocked()
             }
         }
     }
@@ -2094,7 +2148,7 @@ class GuitarTrainerViewModel(
                 todayElapsedSeconds = 0,
                 todayReflectionNote = "",
                 todayRestoredNotice = false,
-                todayPersistenceError = null,
+                todayPersistenceError = if (pendingCompletion != null) current.todayPersistenceError else null,
                 starterCompletedMessage = null,
                 todayPlanSteps = TodayPracticePlanner.buildPlan(
                     goal = current.todayGoal,
@@ -2108,6 +2162,12 @@ class GuitarTrainerViewModel(
         }
         viewModelScope.launch {
             sessionPersistenceMutex.withLock {
+                // Flush any committed completion before clearing the current-session slot so a new
+                // plan can never erase a pending completion record.
+                if (pendingCompletion != null) {
+                    val flushed = flushPendingCompletionLocked()
+                    if (!flushed) return@withLock
+                }
                 if (gen != sessionPersistGeneration) return@withLock
                 try {
                     repository.clearTodaySession()
@@ -2454,7 +2514,13 @@ class GuitarTrainerViewModel(
     fun onHostStop() {
         stopPlayback()
         if (_uiState.value.todaySessionStatus == SessionStatus.ACTIVE) {
-            captureActiveElapsedSeconds()
+            stopSessionTimer()
+            _uiState.update {
+                it.copy(
+                    todaySessionStatus = SessionStatus.PAUSED,
+                    statusMessage = "Session paused in background. Tap Resume to continue.",
+                )
+            }
             persistCurrentTodaySession()
         }
     }

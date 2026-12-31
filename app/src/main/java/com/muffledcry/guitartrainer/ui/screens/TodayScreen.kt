@@ -73,6 +73,8 @@ fun TodayScreen(
                 StudioStatusBanner(
                     tone = StudioStatusTone.ERROR,
                     message = err,
+                    actionLabel = if (state.hasPendingCompletionSave) "Retry save" else null,
+                    onAction = if (state.hasPendingCompletionSave) viewModel::retryPendingCompletion else null,
                 )
             }
             if (state.todayRestoredNotice) {
