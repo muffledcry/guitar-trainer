@@ -72,13 +72,17 @@ class SkillGraphTest {
     @Test
     fun structuredSkillTag_beatsAmbiguousLegacyFallbackAndDetectsContradictions() {
         val logs = listOf(
-            PracticeLogEntity(1, "Lesson", "[skill:TIME.COMPOUND] 6/8 study", 92, nowMs - 3_000L),
+            // Assessed Drill log on DEMONSTRATED_ONLY skill -> DEMONSTRATED.
+            PracticeLogEntity(1, "Drill", "[skill:TIME.COMPOUND] 6/8 tap window", 92, nowMs - 3_000L),
+            // Lesson quiz on DEMONSTRATED_ONLY skill -> LESSON_ONLY (never DEMONSTRATED performance).
+            PracticeLogEntity(5, "Lesson", "[skill:READ.POS1] Lesson 2 quiz", 95, nowMs - 2_500L),
             PracticeLogEntity(2, "Lesson", "Generic legacy review", 88, nowMs - 2_000L),
             PracticeLogEntity(3, "Ear Training", "[skill:EAR.DEGREE] pass 1", 92, nowMs - 4_000L),
             PracticeLogEntity(4, "Ear Training", "[skill:EAR.DEGREE] miss 2", 50, nowMs - 1_000L),
         )
         val evidence = SkillGraph.buildSkillEvidenceMap(emptySet(), logs, emptyList(), nowMs)
         assertEquals(SkillEvidenceStatus.DEMONSTRATED, evidence["TIME.COMPOUND"]?.status)
+        assertEquals(SkillEvidenceStatus.LESSON_ONLY, evidence["READ.POS1"]?.status)
         assertEquals(SkillEvidenceStatus.AMBIGUOUS, evidence["HARM.CHORD.OPEN"]?.status)
         assertTrue(evidence["HARM.CHORD.OPEN"]?.isAmbiguous == true)
         // Contradictory 92% + 50% on EAR.DEGREE -> NEEDS_WORK (never DEMONSTRATED).

@@ -576,4 +576,67 @@ class TodaySessionIntegrationTest {
         assertEquals(StarterTaskMode.PERFORMANCE, vm.uiState.value.starterPlayMode)
         assertTrue(vm.uiState.value.starterMix.hideHints)
     }
+
+    @Test
+    fun assessedEarProbe_emitsIndependentWindowScoresAndUpdatesPlacement() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(18))
+        runCurrent()
+
+        // Window 1: 5/5 correct -> 100%
+        repeat(5) {
+            vm.generateNextEarQuestion()
+            val q = vm.uiState.value.currentEarQuestion!!
+            vm.answerEarQuestion(q.correctAnswer)
+        }
+        // Window 2: 1/5 correct -> independent 20% (NOT cumulative 60%!)
+        repeat(5) { idx ->
+            vm.generateNextEarQuestion()
+            val q = vm.uiState.value.currentEarQuestion!!
+            val pick = if (idx == 0) q.correctAnswer else q.options.first { it != q.correctAnswer }
+            vm.answerEarQuestion(pick)
+        }
+        runCurrent()
+
+        val logs = repo.observePracticeLogs().first().filter { it.mode == "Ear Training" }
+        assertEquals(2, logs.size)
+        assertTrue(logs.all { it.summary.startsWith("[skill:EAR.DEGREE]") })
+        val scores = logs.map { it.scorePercent }.sorted()
+        assertEquals(listOf(20, 100), scores)
+
+        // Placement now incorporates assessed EAR.DEGREE weakness and does NOT mark unselected INST.TUNE=false as failed.
+        val placement = vm.applySkillPlacement(mapOf("INST.TUNE" to false))
+        assertEquals("EAR.DEGREE", placement.startingSkillId)
+    }
+
+    @Test
+    fun learningCycle_enforcesCleanRepsGate_andPersistsStageAcrossRestore() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm1 = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(19))
+        runCurrent()
+
+        // Advance DIAGNOSE -> ISOLATE -> CLEAN_REPS.
+        vm1.advanceLearningCycleStage(com.muffledcry.guitartrainer.domain.CycleStepOutcome.COMPLETED_ACTION)
+        vm1.advanceLearningCycleStage(com.muffledcry.guitartrainer.domain.CycleStepOutcome.COMPLETED_ACTION)
+        assertEquals(LearningCycleStage.CLEAN_REPS, vm1.uiState.value.todayLearningCycleStage)
+
+        // COMPLETED_ACTION blocked until 3 consecutive clean reps are achieved!
+        vm1.advanceLearningCycleStage(com.muffledcry.guitartrainer.domain.CycleStepOutcome.COMPLETED_ACTION)
+        assertEquals(LearningCycleStage.CLEAN_REPS, vm1.uiState.value.todayLearningCycleStage)
+
+        // Select top tempo rung so 2-success rung bump doesn't reset the streak, then log 3 consecutive clean reps.
+        vm1.selectTodayLadderIndex(vm1.uiState.value.todayDeliberateSession.ladderBpms.lastIndex)
+        repeat(3) { vm1.recordTodayRepetitionOutcome(clean = true) }
+        vm1.advanceLearningCycleStage(com.muffledcry.guitartrainer.domain.CycleStepOutcome.COMPLETED_ACTION)
+        assertEquals(LearningCycleStage.REJOIN_PHRASE, vm1.uiState.value.todayLearningCycleStage)
+
+        // Launch transfer and verify TRANSFER stage persists across process recreation.
+        vm1.launchTransferTask()
+        runCurrent()
+        assertEquals(LearningCycleStage.TRANSFER, vm1.uiState.value.todayLearningCycleStage)
+
+        val vm2 = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(20))
+        runCurrent()
+        assertEquals(LearningCycleStage.TRANSFER, vm2.uiState.value.todayLearningCycleStage)
+    }
 }

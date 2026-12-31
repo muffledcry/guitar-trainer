@@ -36,6 +36,12 @@ enum class LearningCycleStage(val label: String) {
     RETENTION_CHECK("Retention check"),
 }
 
+enum class CycleStepOutcome(val label: String) {
+    COMPLETED_ACTION("Completed"),
+    SKIPPED("Skipped"),
+    DEFERRED("Deferred"),
+}
+
 data class SkillEvidence(
     val skillId: String,
     val status: SkillEvidenceStatus,
@@ -564,11 +570,15 @@ object SkillGraph {
             val isStale = latestMs > 0L && (nowMs - latestMs) > staleAfterMs
             val hasContradiction = scores.any { it < 65 } && scores.any { it >= 85 }
             val onlyAmbiguous = reliableEntries.isEmpty()
+            val onlyLessonQuiz = evalPool.all { it.first.mode == "Lesson" }
+            val node = byId(skillId)
             val status = when {
                 isStale -> SkillEvidenceStatus.STALE
                 hasContradiction -> SkillEvidenceStatus.NEEDS_WORK
                 avg < 75 -> SkillEvidenceStatus.NEEDS_WORK
                 onlyAmbiguous -> SkillEvidenceStatus.AMBIGUOUS
+                // A theoretical Lesson quiz alone cannot establish DEMONSTRATED performance on DEMONSTRATED_ONLY skills.
+                onlyLessonQuiz && node?.readinessPolicy == ReadinessPolicy.DEMONSTRATED_ONLY -> SkillEvidenceStatus.LESSON_ONLY
                 evalPool.size >= 2 && avg >= 80 -> SkillEvidenceStatus.DEMONSTRATED
                 evalPool.size == 1 && avg >= 90 -> SkillEvidenceStatus.DEMONSTRATED
                 else -> SkillEvidenceStatus.INSUFFICIENT
@@ -744,8 +754,10 @@ object SkillGraph {
     }
 
     /**
-     * Placement evaluator: self-reported probes stay labeled SELF_REPORTED (never fabricated DEMONSTRATED)
-     * while guiding the starting recommendation without forcing unnecessary beginner lessons.
+     * Placement evaluator: incorporates existing assessed competency evidence first, keeps
+     * self-reported familiarity strictly separate (SELF_REPORTED, never overwriting assessed evidence
+     * and never treating unselected familiarity checkboxes as failed assessments), and computes
+     * readySkillIds from actual prerequisite readiness.
      */
     fun evaluatePlacement(
         goal: LearnerGoal,
@@ -753,35 +765,73 @@ object SkillGraph {
         completedLessonIds: Set<String>,
         tuning: GuitarTuning = GuitarTuning.STANDARD,
         nowMs: Long = System.currentTimeMillis(),
+        assessedEvidenceBySkill: Map<String, SkillEvidence> = emptyMap(),
     ): PlacementResult {
         val baseEvidence = buildSkillEvidenceMap(completedLessonIds, emptyList(), emptyList(), nowMs).toMutableMap()
+        // Real assessed competency evidence overrides lesson-only exposure.
+        assessedEvidenceBySkill.forEach { (id, ev) ->
+            if (byId(id) != null) baseEvidence[id] = ev
+        }
         val selfReportedPassed = mutableSetOf<String>()
-        probeResults.forEach { (skillId, passed) ->
-            if (byId(skillId) != null) {
-                if (passed) selfReportedPassed += skillId
-                baseEvidence[skillId] = SkillEvidence(
-                    skillId = skillId,
-                    status = if (passed) SkillEvidenceStatus.SELF_REPORTED else SkillEvidenceStatus.NEEDS_WORK,
-                    accuracyPercent = if (passed) 100 else 0,
-                    attempts = 1,
-                    lastEvidenceEpochMs = nowMs,
-                    source = "placement_self_report",
-                )
+        probeResults.forEach { (skillId, familiar) ->
+            if (familiar && byId(skillId) != null) {
+                selfReportedPassed += skillId
+                // Never overwrite existing assessed evidence with self-report.
+                val existing = baseEvidence[skillId]
+                if (existing == null || existing.status == SkillEvidenceStatus.UNKNOWN || existing.status == SkillEvidenceStatus.LESSON_ONLY) {
+                    baseEvidence[skillId] = SkillEvidence(
+                        skillId = skillId,
+                        status = SkillEvidenceStatus.SELF_REPORTED,
+                        attempts = 1,
+                        lastEvidenceEpochMs = nowMs,
+                        source = "placement_self_report",
+                    )
+                }
             }
         }
         val compatible = topologicalOrder(nodes).filter { tuning in it.supportedTunings }
-        val placementTarget = compatible.firstOrNull { node ->
-            goal in node.goals && node.id !in selfReportedPassed
-        } ?: compatible.firstOrNull { it.id !in selfReportedPassed } ?: compatible.last()
+        val assessedWeak = compatible.firstOrNull { node ->
+            goal in node.goals && baseEvidence[node.id]?.status == SkillEvidenceStatus.NEEDS_WORK
+        }
+        val placementTarget = assessedWeak
+            ?: compatible.firstOrNull { node ->
+                val st = baseEvidence[node.id]?.status
+                goal in node.goals &&
+                    st != SkillEvidenceStatus.DEMONSTRATED &&
+                    st != SkillEvidenceStatus.RETAINED &&
+                    node.id !in selfReportedPassed
+            }
+            ?: compatible.firstOrNull { node ->
+                val st = baseEvidence[node.id]?.status
+                st != SkillEvidenceStatus.DEMONSTRATED && st != SkillEvidenceStatus.RETAINED && node.id !in selfReportedPassed
+            }
+            ?: compatible.last()
         // Actual readiness strictly reflects prerequisite satisfaction, not merely !selfReported.
         val ready = compatible
-            .filter { missingPrerequisites(it, baseEvidence, nowMs).isEmpty() && it.id !in selfReportedPassed }
+            .filter { node ->
+                val st = baseEvidence[node.id]?.status
+                missingPrerequisites(node, baseEvidence, nowMs).isEmpty() &&
+                    st != SkillEvidenceStatus.DEMONSTRATED &&
+                    st != SkillEvidenceStatus.RETAINED &&
+                    node.id !in selfReportedPassed
+            }
             .map { it.id }
-        val skipped = compatible.filter { it.stage == 1 && it.id in selfReportedPassed }.map { it.id }
-        val rationale = if (selfReportedPassed.isEmpty()) {
-            "Starting cleanly at '${placementTarget.title}' (no self-reported prior skills)."
-        } else {
-            "Based on your self-reported background, start at '${placementTarget.title}'. Self-reported items remain distinct from demonstrated mastery."
+        val skipped = compatible
+            .filter { node ->
+                node.stage == 1 && (
+                    node.id in selfReportedPassed ||
+                        baseEvidence[node.id]?.status == SkillEvidenceStatus.DEMONSTRATED ||
+                        baseEvidence[node.id]?.status == SkillEvidenceStatus.RETAINED
+                    )
+            }
+            .map { it.id }
+        val rationale = when {
+            assessedWeak != null ->
+                "Based on your recent assessed probe, focus first on '${assessedWeak.title}'."
+            selfReportedPassed.isEmpty() && assessedEvidenceBySkill.isEmpty() ->
+                "Starting cleanly at '${placementTarget.title}' (no prior assessment or self-report)."
+            else ->
+                "Based on your assessed evidence and self-reported background, start at '${placementTarget.title}'. Self-reported items remain distinct from demonstrated mastery."
         }
         return PlacementResult(
             startingSkillId = placementTarget.id,
