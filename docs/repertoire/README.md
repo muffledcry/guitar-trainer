@@ -1,0 +1,60 @@
+# Public-domain repertoire research and ingestion for Antigravity
+
+**2026-12-30 — metadata only, not a playable asset bundle.** Work item [#29](https://github.com/muffledcry/guitar-trainer/issues/29), umbrella [#17](https://github.com/muffledcry/guitar-trainer/issues/17). [JSON catalog](public-domain-catalog.json) has **31 records**: 29 candidate historical edition targets, including six source-page-labeled public-domain LilyPond/MIDI encodings; two edition-date holdbacks. **Zero distribution-approved assets**, no score or audio files downloaded, no transcriptions performed. Some entries represent collections of many pieces; each individual arrangement needs its own identity and approval. Difficulty/use tags are editorial proposals, not source-publisher grades.
+
+The catalog is intentionally not loadable as app score data. It is a task queue with exact edition/file identifiers, source links, date basis, intended usage, difficulty, rights screening status and conversion/hold statuses. [Draft catalog schema](public-domain-catalog.schema.json) requires all assets and approval fields to stay empty/false, preventing this metadata file from masquerading as an approved score library. The eventual reviewed asset manifest is a separate versioned product of #29.
+
+## Pilot priorities
+
+| Priority | Candidate | Historical basis / next action |
+|---|---|---|
+| P0 | [Spanish Fandango](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=2036) | 1882; Mutopia-2036; `convert_review` |
+| P0 | [Auld Lang Syne (No. 31, 60 National Airs)](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1121) | circa 1840; Mutopia-1121, IMSLP531318; `convert_review` |
+| P0 | [Au Clair de la Lune (No. 21, 60 National Airs)](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1111) | circa 1840; Mutopia-1111, IMSLP531318; `convert_review` |
+| P0 | [John Anderson (No. 13, 60 National Airs)](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1103) | circa 1840; Mutopia-1103, IMSLP531318; `convert_review` |
+| P0 | [Greensleeves to a Ground](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1730) | 1705; Mutopia-1730; `convert_original_arrangement_review` |
+| P0 | [Ode to Joy theme, Symphony No. 9 Op. 125 movement IV](https://imslp.org/wiki/Symphony_No.9,_Op.125_(Beethoven,_Ludwig_van)) | 1826; IMSLP46254; `verify_existing_abc_against_historical_score` |
+| HOLD | [Lágrima](https://imslp.org/wiki/L%C3%A1grima_(T%C3%A1rrega,_Francisco)) | undated printing; composition 1891–1892 is not edition date; IMSLP292928, IMSLP200464; `hold_edition_date` |
+| HOLD | [Spanish Romance / Estudio (attribution unsettled)](https://imslp.org/wiki/Estudio_(Rubira,_Antonio)) | undated manuscript; IMSLP668648; `hold_edition_date` |
+
+Worrall and the three Horetzky airs are the closest candidates for actual playable guitar source data because they have digital encodings plus historical guitar editions. **They are not MusicXML/ABC yet.** Greensleeves and Für Elise have historical non-guitar sources and need separately authored guitar arrangements. Prefer a small review pilot from this list before building the entire library. Sor, Giuliani, Carulli and Carcassi offer progressively graded classical study collections; later use Tárrega, Bach, Mertz, Holland, Darr and other advanced pieces to teach musical and technical skills. `HOLD` records are research leads only, not authorized for ingestion.
+
+## Source policy and acquisition
+
+1. Choose a specific record by stable `id`. Open its `source_url` and confirm the exact `source_ids`; work pages can include modern protected tabs, editions, recordings and commentary. Only the specific identified historical file is a candidate. Document source title page, publisher/plate, date and source/file-specific rights statement; use the exact eligible score at least 95 years old (this catalog's conservative published-through-1930 cutoff). Approximate dates are screening estimates; archive-bound dates require accession evidence. Do not assume the composition date is the publication date. Never fetch protected music. Unclear date, file identity, authorization or territory → quarantine. For sources not accessible through an authorized workflow ask the owner to supply the eligible historical source.
+2. Check intended distribution countries/territories, not just the work's age. For reference see [US Copyright Office guidance](https://www.copyright.gov/what-is-copyright/), [duration](https://www.copyright.gov/circs/circ15a.pdf), [derivative works](https://www.copyright.gov/circs/circ14.pdf), [musicians' rights](https://www.copyright.gov/engage/musicians/), [IMSLP FAQ](https://imslp.org/wiki/IMSLP:FAQ), and [LOC collection-specific rights](https://www.loc.gov/collections/american-sheet-music-after-1885/about-this-collection/rights-and-access/). The US cutoff of 1930 is an initial screen, not legal advice or clearance for every source worldwide. Memphis Blues requires particular territorial review. Composition, historical edition, creative modern arrangements/fingerings, engraving, source encoding, lyrics and sound recording have distinct potential rights; no modern commercial material or recording is needed. Respect download terms and credit conditions (e.g. historical Boije collection [archive](https://musikochteaterbiblioteket.se/raritetssamlingen/boijes-samling/) and [reuse information](https://old.capricemusic.se/musikochteaterbiblioteket/ladda-ner-noter/boijes-samling/)).
+3. Retrieve only verified permitted historical sources using an authorized, source-specific process; no broad scraping or automated downloads of work pages. Record exact bytes SHA-256, source/file URL, retrieval date, edition and rights evidence. Preserve a read-only reference for proofreader (do not redistribute a scan when scan access/redistribution differs from the underlying score).
+4. Convert using offline, trusted tools and reviewed input; treat LilyPond as **untrusted code-like text**, not safe executable input (can embed programmatic constructs). Inspect and transcribe, or use a vetted conversion in a restricted environment; do not execute untrusted Scheme/include/network operations. A PD-tagged Mutopia LilyPond encoding may aid transcription only after rechecking its exact license/source. MIDI reference is useful to compare captured pitch/timing but lacks full engraving, voicing, spelling, ties and repeat semantics; never use MIDI as a lossless engraved-score substitute. For historical PDF scans, manually transcribe (or carefully reviewed offline OMR) from the verified edition; no assumption the app already reads PDF. Review every bar against the score. Different arrangements require their own provenance.
+5. Prefer versioned **uncompressed MusicXML partwise** for scored guitar works; ABC is suitable for limited supported single-voice/bracket-chord examples when it faithfully captures duration and semantics. Current v1.3.0 does not faithfully represent all repeat/navigation, voice/unison, notation or part features; defer complex pieces to #26–#30. Keep original source written and sounding pitch contexts; distinguish newly authored arrangement/transposition including capo, alternate tuning and new fingerings. Do not reconstruct from modern audio/videos/tabs. Generate own locally synthesized playback from eligible score, not third-party recordings.
+6. Validation: independent note-by-note, voice-by-voice and measure-by-measure comparison (incl rests, pickup, bar duration, time/key/tempo changes, ties, ornaments/markings, repeats/endings and actual attack/held durations); confirm instrument tuning and guitar physical reachability separately. Exact expected sequence/voice timing tests, score and fretboard highlights, tempo/seek/pause/loops, no silent omission. Use multiple test fixtures and human read/listen check. Log discrepancies and corrections; source note/rhythm correctness and playability are separate. Preserve edition-specific source notes even when an arrangement simplifies them.
+7. Publication gate: assign immutable reviewed asset UUID/ID, source and approved asset SHA-256, exact file path/format, edition and arranger/engraver/source credit, original-vs-adaptation description, source and encoding rights/legal basis, intended territory approvals, independent transcription reviewer and rights reviewer + date, test report/source revision. Add only approved files to production manifest after owner release authorization; per-territory deny where rights unresolved. No user imports or unreviewed catalog data added to public app bundles.
+
+## Existing v1.3.0 repertoire audit
+
+Current six entries in [SheetMusicEngine](https://github.com/muffledcry/guitar-trainer/blob/309518c4fd498f9e489aa3ca2eb5925b1107db8c/app/src/main/java/com/muffledcry/guitartrainer/domain/SheetMusicEngine.kt#L182-L274) lack a formal edition/rights record. Do not infer wrongdoing from missing metadata. Require exact edition identity, source rights and transcription check before treating any entry as approved; quarantine/replace if uncertain.
+
+- `pd_ode_to_joy` → `beethoven-ode-to-joy`: verify source excerpt, rhythm, phrasing and attribution.
+- `pd_greensleeves` → `greensleeves-ground`: verify exact tune variant and own guitar arrangement.
+- `pd_spanish_romance` → `spanish-romance`: hold until exact eligible edition and arrangement are verified.
+- `pd_bach_bourree` → `bach-bwv996-bourree`: verify counterpoint, meter, source key and adaptation.
+- `pd_minuet_in_g` → `petzold-minuet-g`: verify attribution, original meter/voices and independently authored arrangement.
+- `pd_malaguena` → no verified candidate: hold ambiguous title/folk provenance until an exact eligible source is established; replace with original flamenco study if necessary.
+
+## New asset integration contract (future implementation)
+
+- Separate read-only archived source metadata and raw score, editable user composition/arrangement, and generated display/playback representation.
+- Asset metadata: name, composer/arranger, edition date/citation, source URL/ID/source hash, asset format/hash, original/arrangement/translation status, approved territories, credits, difficulty/skill tags, capo/tuning/position, independent reviewers, status and per-score fidelity report.
+- User imports remain local and private, cannot automatically become bundled material; export by explicit user action.
+- Current operational boundaries: 4 MiB SAF / 2M-character parser, 20k attacks, 100k quarter beats, 60k boundaries, 32 simultaneous distinct pitches, current 8-onset visual page size; these are **not** a fixed measure limit. Long pieces, multiple voices/parts and more complex works await the representation and safe import milestones; raise security/runtime caps only with measured evidence.
+- Catalog entry statuses are descriptive and all `distribution_approved=false`. `P0/P1/P2` order development, not rights. `HOLD` requires proof before acquisition. See [schema](public-domain-catalog.schema.json); run `python3 tools/validate_repertoire_catalog.py` for offline validation from repo root. It cannot verify historical evidence, licensing, musical fidelity or native rendering.
+
+## Useful collection-level sources
+
+- [IMSLP rights guidance](https://imslp.org/wiki/IMSLP:FAQ)
+- [Boije historical guitar collection](https://musikochteaterbiblioteket.se/raritetssamlingen/boijes-samling/)
+- [Boije reuse/credit statement](https://old.capricemusic.se/musikochteaterbiblioteket/ladda-ner-noter/boijes-samling/)
+- [Horetzky bibliography](https://www.digitalguitararchive.com/2013/02/horetzky-works/)
+- [Library of Congress rights and access (American Sheet Music After 1885)](https://www.loc.gov/collections/american-sheet-music-after-1885/about-this-collection/rights-and-access/)
+- [US Copyright Office, copyright duration](https://www.copyright.gov/what-is-copyright/)
+- [US Copyright Office, derivative works](https://www.copyright.gov/circs/circ14.pdf)
+- [US Copyright Office, composition versus recording](https://www.copyright.gov/engage/musicians/)

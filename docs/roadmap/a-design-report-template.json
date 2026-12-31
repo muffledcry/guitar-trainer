@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "milestone": "M4",
+  "commit": "",
+  "tree": "",
+  "artifact_sha256": "",
+  "milestone_scope_reviewed": false,
+  "design": {
+    "hard_gates": {
+      "visual_identity_no_blue": {
+        "passed": false,
+        "evidence": []
+      },
+      "actual_contrast_and_noncolor_status": {
+        "passed": false,
+        "evidence": []
+      },
+      "touch_focus_keyboard_talkback": {
+        "passed": false,
+        "evidence": []
+      },
+      "responsive_window_font_hinge_and_motion": {
+        "passed": false,
+        "evidence": []
+      },
+      "musical_visual_accuracy_and_legibility": {
+        "passed": false,
+        "evidence": []
+      },
+      "primary_task_navigation_and_state": {
+        "passed": false,
+        "evidence": []
+      },
+      "truthful_permission_and_error_states": {
+        "passed": false,
+        "evidence": []
+      },
+      "native_visual_capture_and_walkthrough": {
+        "passed": false,
+        "evidence": []
+      },
+      "no_visual_blockers_owner_acceptance": {
+        "passed": false,
+        "evidence": []
+      }
+    },
+    "reviews": []
+  }
+}

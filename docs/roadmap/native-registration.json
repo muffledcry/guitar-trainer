@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "repository": "muffledcry/guitar-trainer",
+  "generated": "2026-12-30",
+  "scope": "Revision 3 — owner-approved A-platform and independent A-design gate at every milestone; native milestone/sub-issue metadata only. #35 stays M4; 32 existing issues/26 links, no creation/deletion/closure/body changes or unrelated reparenting by registration tool.",
+  "milestones": [
+    {
+      "key": "M4",
+      "title": "v1.4.0 — Learning Path & Daily Practice",
+      "description": "Deliver A0–A2 early musical success, A-level shared warm studio design system and Today/Play, persistent goals and versioned learning-object/probe/correction/transfer, secure qualified L0 local feedback, deliberate private recording, L1 feasibility. No teacher/mic/account/paid catalog required. Independent design A, learning and native/privacy gates before close.",
+      "umbrella": {
+        "number": 16,
+        "id": 7394538478,
+        "title": "[Umbrella] v1.4.0 — Learning Path & Daily Practice",
+        "marker": "<!-- guitar-mastery-roadmap:M4 -->"
+      },
+      "children": [
+        {
+          "number": 22,
+          "id": 7394544094,
+          "title": "v1.4.0: Competency graph, placement and differentiated learning paths",
+          "marker": "<!-- guitar-mastery-roadmap:M4.1 -->"
+        },
+        {
+          "number": 23,
+          "id": 7394544358,
+          "title": "v1.4.0: Today practice planner and deliberate-practice tools",
+          "marker": "<!-- guitar-mastery-roadmap:M4.2 -->"
+        },
+        {
+          "number": 24,
+          "id": 7394544612,
+          "title": "v1.4.0: Progressive sight-reading and ear-to-guitar transfer drills",
+          "marker": "<!-- guitar-mastery-roadmap:M4.3 -->"
+        },
+        {
+          "number": 25,
+          "id": 7394544840,
+          "title": "v1.4.0: Skill evidence, practice journal and formative assessments",
+          "marker": "<!-- guitar-mastery-roadmap:M4.4 -->"
+        },
+        {
+          "number": 35,
+          "id": 7394547316,
+          "title": "v1.4.0: Secure local listening, feedback and learner-owned performance recording",
+          "marker": "<!-- guitar-mastery-roadmap:M4.5 -->"
+        }
+      ]
+    },
+    {
+      "key": "M5",
+      "title": "v1.5.0 — Score, Repertoire & Playback",
+      "description": "Deliver A3 exact compatible private or approved complete score, measure/voice/timing-aware library and transport, provenance and BYO fallback, graded reviewed repertoire and cue-free transfer. A-level score/library/playback design and applicable learning/native/rights gates before close.",
+      "umbrella": {
+        "number": 17,
+        "id": 7394542896,
+        "title": "[Umbrella] v1.5.0 — Score, Repertoire & Playback",
+        "marker": "<!-- guitar-mastery-roadmap:M5 -->"
+      },
+      "children": [
+        {
+          "number": 26,
+          "id": 7394545086,
+          "title": "v1.5.0: Versioned lossless score model with measure, part and voice identity",
+          "marker": "<!-- guitar-mastery-roadmap:M5.1 -->"
+        },
+        {
+          "number": 27,
+          "id": 7394545316,
+          "title": "v1.5.0: Measure-aware engraving, TAB and synchronized accessible score navigation",
+          "marker": "<!-- guitar-mastery-roadmap:M5.2 -->"
+        },
+        {
+          "number": 28,
+          "id": 7394545584,
+          "title": "v1.5.0: Bounded authoritative score import and conversion",
+          "marker": "<!-- guitar-mastery-roadmap:M5.3 -->"
+        },
+        {
+          "number": 29,
+          "id": 7394545816,
+          "title": "v1.5.0: Offline score library and public-domain repertoire ingestion",
+          "marker": "<!-- guitar-mastery-roadmap:M5.4 -->"
+        },
+        {
+          "number": 30,
+          "id": 7394546104,
+          "title": "v1.5.0: Long-score transport, section loops and multivoice playback",
+          "marker": "<!-- guitar-mastery-roadmap:M5.5 -->"
+        }
+      ]
+    },
+    {
+      "key": "M6",
+      "title": "v1.6.0 — Instrument, Technique & Feedback",
+      "description": "Deliver A4 adaptive instrument/profile and two-hand technique diagrams, qualified L1 chord/strum and constrained L2 only after F1. No camera/teacher dependence. Independent A-design, physical-route and transfer evidence before close.",
+      "umbrella": {
+        "number": 18,
+        "id": 7394543206,
+        "title": "[Umbrella] v1.6.0 — Instrument, Technique & Feedback",
+        "marker": "<!-- guitar-mastery-roadmap:M6 -->"
+      },
+      "children": [
+        {
+          "number": 31,
+          "id": 7394546395,
+          "title": "v1.6.0: Personal instrument profiles, tunings, capo, fret range and handedness",
+          "marker": "<!-- guitar-mastery-roadmap:M6.1 -->"
+        },
+        {
+          "number": 32,
+          "id": 7394546615,
+          "title": "v1.6.0: Phrase-aware fretboard fingering and playable two-hand notation",
+          "marker": "<!-- guitar-mastery-roadmap:M6.2 -->"
+        },
+        {
+          "number": 33,
+          "id": 7394546844,
+          "title": "v1.6.0: Progressive fretting, picking, articulation, tone and healthy technique labs",
+          "marker": "<!-- guitar-mastery-roadmap:M6.3 -->"
+        },
+        {
+          "number": 34,
+          "id": 7394547068,
+          "title": "v1.6.0: Fingerstyle independence and rhythm/acoustic accompaniment technique",
+          "marker": "<!-- guitar-mastery-roadmap:M6.4 -->"
+        }
+      ]
+    },
+    {
+      "key": "M7",
+      "title": "v1.7.0 — Musicianship & Performance",
+      "description": "Deliver A5 Anchor/Follow separation, role-based backing, groove, applied harmony, ear/genre repertoire and independent performance; Follow qualified separately. A-level band/score/cue interface, native musicality and learning gates before close.",
+      "umbrella": {
+        "number": 19,
+        "id": 7394543451,
+        "title": "[Umbrella] v1.7.0 — Musicianship & Performance",
+        "marker": "<!-- guitar-mastery-roadmap:M7 -->"
+      },
+      "children": [
+        {
+          "number": 36,
+          "id": 7394547595,
+          "title": "v1.7.0: Applied fretboard theory, harmony and voice leading",
+          "marker": "<!-- guitar-mastery-roadmap:M7.1 -->"
+        },
+        {
+          "number": 37,
+          "id": 7394547806,
+          "title": "v1.7.0: Rhythmic musicianship and groove lab",
+          "marker": "<!-- guitar-mastery-roadmap:M7.2 -->"
+        },
+        {
+          "number": 38,
+          "id": 7394548037,
+          "title": "v1.7.0: Improvisation, accompaniment and ensemble practice",
+          "marker": "<!-- guitar-mastery-roadmap:M7.3 -->"
+        },
+        {
+          "number": 39,
+          "id": 7394548303,
+          "title": "v1.7.0: Genre pathways, repertoire sets and expressive performance",
+          "marker": "<!-- guitar-mastery-roadmap:M7.4 -->"
+        }
+      ]
+    },
+    {
+      "key": "M8",
+      "title": "v1.8.0 — Composer & Arranger",
+      "description": "Deliver A6 original motif-to-piece composer/arranger, safe local projects, PracticePacket/ensemble kit, rights/private provenance and explicit exports; no network/teacher requirement. A-level editor/project and proof gates before close.",
+      "umbrella": {
+        "number": 20,
+        "id": 7394543672,
+        "title": "[Umbrella] v1.8.0 — Composer & Arranger",
+        "marker": "<!-- guitar-mastery-roadmap:M8 -->"
+      },
+      "children": [
+        {
+          "number": 40,
+          "id": 7394548553,
+          "title": "v1.8.0: Original score/TAB composer with safe editing and playback",
+          "marker": "<!-- guitar-mastery-roadmap:M8.1 -->"
+        },
+        {
+          "number": 41,
+          "id": 7394548797,
+          "title": "v1.8.0: Composition curriculum and guided original idea development",
+          "marker": "<!-- guitar-mastery-roadmap:M8.2 -->"
+        },
+        {
+          "number": 42,
+          "id": 7394549052,
+          "title": "v1.8.0: Arrangement tools, playability checks and derivative provenance",
+          "marker": "<!-- guitar-mastery-roadmap:M8.3 -->"
+        },
+        {
+          "number": 43,
+          "id": 7394549308,
+          "title": "v1.8.0: Local projects, versioning, standards export and print",
+          "marker": "<!-- guitar-mastery-roadmap:M8.4 -->"
+        }
+      ]
+    },
+    {
+      "key": "M9",
+      "title": "v2.0.0 — Mastery Platform & Usability",
+      "description": "Deliver A7 integrated self-directed masterpiece pathway, accessible unified app, optional actual human-use evidence, independent exact artifact product A and separate design A with non-compensable gates; no grade before evidence.",
+      "umbrella": {
+        "number": 21,
+        "id": 7394543897,
+        "title": "[Umbrella] v2.0.0 — Mastery Platform & Usability",
+        "marker": "<!-- guitar-mastery-roadmap:M9 -->"
+      },
+      "children": [
+        {
+          "number": 44,
+          "id": 7394549585,
+          "title": "v2.0.0: Unified adaptive navigation and low-friction practice experience",
+          "marker": "<!-- guitar-mastery-roadmap:M9.1 -->"
+        },
+        {
+          "number": 45,
+          "id": 7394549949,
+          "title": "v2.0.0: Accessibility, ergonomics and responsive score/fretboard controls",
+          "marker": "<!-- guitar-mastery-roadmap:M9.2 -->"
+        },
+        {
+          "number": 46,
+          "id": 7394550216,
+          "title": "v2.0.0: Mastery portfolio, capstones and evidence-based learning evaluation",
+          "marker": "<!-- guitar-mastery-roadmap:M9.3 -->"
+        },
+        {
+          "number": 47,
+          "id": 7394550467,
+          "title": "v2.0.0: Integrated native reliability, score stress, data preservation and release gates",
+          "marker": "<!-- guitar-mastery-roadmap:M9.4 -->"
+        }
+      ]
+    }
+  ]
+}

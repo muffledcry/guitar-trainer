@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guitar Trainer historical repertoire research catalog (metadata only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "catalog_id",
+    "research_date",
+    "scope",
+    "policy",
+    "entries",
+    "existing_bundled_audit",
+    "research_sources"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "catalog_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "research_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "edition_year_cutoff",
+        "target_jurisdiction",
+        "public_domain_basis",
+        "approval_default",
+        "never_import_automatically"
+      ],
+      "properties": {
+        "edition_year_cutoff": {
+          "const": 1930
+        },
+        "target_jurisdiction": {
+          "type": "string"
+        },
+        "public_domain_basis": {
+          "type": "string"
+        },
+        "approval_default": {
+          "const": "not_approved"
+        },
+        "never_import_automatically": {
+          "const": true
+        }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "existing_bundled_audit": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "candidate_id",
+          "action"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^pd_[a-z0-9_]+$"
+          },
+          "candidate_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "research_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "$ref": "#/$defs/url"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "creator",
+        "edition_date",
+        "edition_year_max",
+        "date_basis",
+        "edition",
+        "source_url",
+        "source_ids",
+        "source_format",
+        "ingestion_status",
+        "difficulty",
+        "skills",
+        "priority",
+        "rights",
+        "asset",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "creator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "edition_date": {
+          "type": "string",
+          "minLength": 1
+        },
+        "edition_year_max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1930,
+          "description": "Exact date or archive upper bound if known; approximate date is screening estimate only, see date_basis."
+        },
+        "date_basis": {
+          "enum": [
+            "dated",
+            "approximate",
+            "archive_bound",
+            "unverified"
+          ]
+        },
+        "edition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_url": {
+          "$ref": "#/$defs/url"
+        },
+        "source_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "source_format": {
+          "enum": [
+            "historical_scan",
+            "lilypond_midi"
+          ]
+        },
+        "ingestion_status": {
+          "enum": [
+            "transcribe_review",
+            "transcribe_original_arrangement_review",
+            "convert_review",
+            "convert_original_arrangement_review",
+            "verify_existing_abc_against_historical_score",
+            "us_only_transcribe_original_arrangement_review",
+            "hold_edition_date"
+          ]
+        },
+        "difficulty": {
+          "type": "string",
+          "minLength": 1
+        },
+        "skills": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "priority": {
+          "enum": [
+            "P0",
+            "P1",
+            "P2",
+            "HOLD"
+          ]
+        },
+        "rights": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "screening_status",
+            "digital_encoding",
+            "distribution_approved",
+            "approved_territories"
+          ],
+          "properties": {
+            "screening_status": {
+              "enum": [
+                "hold_unverified_edition",
+                "us_only_candidate",
+                "historical_archive_bound_candidate",
+                "historical_us_candidate"
+              ]
+            },
+            "digital_encoding": {
+              "type": "string"
+            },
+            "distribution_approved": {
+              "const": false
+            },
+            "approved_territories": {
+              "type": "array",
+              "maxItems": 0
+            }
+          }
+        },
+        "asset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_sha256",
+            "asset_sha256",
+            "format",
+            "path",
+            "arrangement_credit",
+            "transcription_reviewer",
+            "rights_reviewer",
+            "reviewed_at"
+          ],
+          "properties": {
+            "source_sha256": {
+              "type": "null"
+            },
+            "asset_sha256": {
+              "type": "null"
+            },
+            "format": {
+              "type": "null"
+            },
+            "path": {
+              "type": "null"
+            },
+            "arrangement_credit": {
+              "type": "null"
+            },
+            "transcription_reviewer": {
+              "type": "null"
+            },
+            "rights_reviewer": {
+              "type": "null"
+            },
+            "reviewed_at": {
+              "type": "null"
+            }
+          }
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "priority": {
+                "const": "HOLD"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "date_basis": {
+                "const": "unverified"
+              },
+              "edition_year_max": {
+                "type": "null"
+              },
+              "ingestion_status": {
+                "const": "hold_edition_date"
+              },
+              "rights": {
+                "properties": {
+                  "screening_status": {
+                    "const": "hold_unverified_edition"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "date_basis": {
+                "enum": [
+                  "dated",
+                  "approximate",
+                  "archive_bound"
+                ]
+              },
+              "edition_year_max": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_format": {
+                "const": "lilypond_midi"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "ingestion_status": {
+                "enum": [
+                  "convert_review",
+                  "convert_original_arrangement_review"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
