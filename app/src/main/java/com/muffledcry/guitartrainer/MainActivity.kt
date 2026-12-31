@@ -192,7 +192,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        viewModel.onHostStop()
+        // Distinguish temporary configuration changes (rotation, resize, fold) from real backgrounding.
+        if (!isChangingConfigurations) {
+            viewModel.onHostStop()
+        }
         super.onStop()
     }
 

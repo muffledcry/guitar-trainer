@@ -23,6 +23,11 @@ interface GuitarTrainerRepository {
     suspend fun upsertSpacedRepetitionCard(card: SpacedRepetitionCard) {}
     suspend fun saveTodaySession(session: TodaySessionEntity) {}
     suspend fun clearTodaySession() {}
+    /** Atomically marks a Today session COMPLETED and inserts its ungraded history log exactly once. */
+    suspend fun completeTodaySessionAtomically(session: TodaySessionEntity, log: PracticeLogEntity) {
+        saveTodaySession(session)
+        recordPracticeLog(log.mode, log.summary, log.scorePercent, log.timestampEpochMs)
+    }
     suspend fun upsertPersonalSongCard(card: PersonalSongCard) {}
     suspend fun deletePersonalSongCard(id: String) {}
     suspend fun exportSnapshotJson(): String
@@ -120,6 +125,27 @@ class RoomGuitarTrainerRepository(
 
     override suspend fun clearTodaySession() {
         todaySessionDao?.clearCurrent()
+    }
+
+    override suspend fun completeTodaySessionAtomically(session: TodaySessionEntity, log: PracticeLogEntity) {
+        suspend fun apply() {
+            val existingSession = todaySessionDao?.getCurrent()
+            if (existingSession?.sessionId == session.sessionId && existingSession.status == "COMPLETED") {
+                return
+            }
+            val alreadyLogged = practiceDao.getAll().any {
+                it.mode == log.mode && it.summary.contains("[${session.sessionId}]")
+            }
+            todaySessionDao?.upsert(session)
+            if (!alreadyLogged) {
+                practiceDao.insert(log.copy(id = 0))
+            }
+        }
+        if (database != null) {
+            database.withTransaction { apply() }
+        } else {
+            apply()
+        }
     }
 
     override suspend fun upsertPersonalSongCard(card: PersonalSongCard) {
@@ -223,6 +249,20 @@ class InMemoryGuitarTrainerRepository : GuitarTrainerRepository {
 
     override suspend fun clearTodaySession() {
         todaySessionFlow.value = null
+    }
+
+    override suspend fun completeTodaySessionAtomically(session: TodaySessionEntity, log: PracticeLogEntity) {
+        val existingSession = todaySessionFlow.value
+        if (existingSession?.sessionId == session.sessionId && existingSession.status == "COMPLETED") {
+            return
+        }
+        val alreadyLogged = logsFlow.value.any {
+            it.mode == log.mode && it.summary.contains("[${session.sessionId}]")
+        }
+        todaySessionFlow.value = session
+        if (!alreadyLogged) {
+            recordPracticeLog(log.mode, log.summary, log.scorePercent, log.timestampEpochMs)
+        }
     }
 
     override suspend fun upsertPersonalSongCard(card: PersonalSongCard) {

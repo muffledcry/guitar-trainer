@@ -108,6 +108,6 @@ class TodayScreenUiTest {
             GuitarTrainerTheme { GuitarTrainerApp(viewModel = vm) }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Play now").assertIsDisplayed()
+        composeRule.onNodeWithText("Play now").performScrollTo().assertIsDisplayed()
     }
 }

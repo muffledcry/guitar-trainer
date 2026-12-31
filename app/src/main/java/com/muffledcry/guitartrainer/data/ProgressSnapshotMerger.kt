@@ -55,6 +55,8 @@ data class MergedSnapshotResult(
 object ProgressSnapshotMerger {
     const val MAX_SNAPSHOT_BYTES: Int = 2 * 1024 * 1024
     const val MAX_SUPPORTED_SCHEMA_VERSION: Int = 2
+    const val UNGRADED_SCORE_SENTINEL: Int = -1
+    private val UNGRADED_MODES = setOf("Today Session", "Free Explore")
 
     fun validateRawJson(json: String) {
         require(json.isNotBlank()) { "Backup file is empty." }
@@ -78,7 +80,8 @@ object ProgressSnapshotMerger {
         }
         snapshot.logs.forEach { log ->
             require(log.mode.isNotBlank()) { "Backup contains a practice log with an empty mode." }
-            require(log.scorePercent in 0..100) {
+            val validUngraded = log.scorePercent == UNGRADED_SCORE_SENTINEL && log.mode in UNGRADED_MODES
+            require(validUngraded || log.scorePercent in 0..100) {
                 "Invalid practice log score ${log.scorePercent}%."
             }
             require(log.timestampEpochMs >= 0L) {

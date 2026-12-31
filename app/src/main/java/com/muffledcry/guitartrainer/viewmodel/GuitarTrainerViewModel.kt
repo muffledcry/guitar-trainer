@@ -74,8 +74,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.random.Random
@@ -220,6 +223,7 @@ data class GuitarTrainerUiState(
     val todayGoal: LearnerGoal = LearnerGoal.GENERAL_FOUNDATION,
     val todaySessionMinutes: Int = 15,
     val todaySelectedStarterTaskId: String = TodayPracticePlanner.starterTasks.first().id,
+    val userSelectedStarterTask: Boolean = false,
     val todayPlanSteps: List<TodayPlanStep> = TodayPracticePlanner.buildPlan(
         goal = LearnerGoal.GENERAL_FOUNDATION,
         totalMinutes = 15,
@@ -462,11 +466,11 @@ data class GuitarTrainerUiState(
         get() = TodayPracticePlanner.starterTasks.firstOrNull { it.id == todaySelectedStarterTaskId }
             ?: TodayPracticePlanner.starterTasks.first()
 
-    /** Strictly excludes plan-completion logs and ungraded free play from musical accuracy. */
+    /** Strictly excludes ungraded sentinel (-1) and plan-completion logs from musical accuracy. */
     val recentPracticeAccuracy: Int?
         get() {
             val assessedModes = setOf("Drill", "Fretboard Mastery", "Ear Training", "Lesson")
-            val relevant = practiceLogs.filter { it.mode in assessedModes }.take(5)
+            val relevant = practiceLogs.filter { it.mode in assessedModes && it.scorePercent in 0..100 }.take(5)
             return relevant.takeIf { it.isNotEmpty() }?.map { it.scorePercent }?.average()?.toInt()
         }
 
@@ -520,6 +524,7 @@ class GuitarTrainerViewModel(
     private val sessionJson = Json { ignoreUnknownKeys = true }
     private var hasRestoredTodaySession = false
     private var sessionPersistGeneration = 0L
+    private val sessionPersistenceMutex = Mutex()
     private var sessionActiveStartedNanos = -1L
     private var sessionTimerJob: Job? = null
     private val completedTodaySessionIds = mutableSetOf<String>()
@@ -537,16 +542,19 @@ class GuitarTrainerViewModel(
         viewModelScope.launch {
             repository.observeLessonProgress().collect { list ->
                 _uiState.update { it.copy(lessonProgress = list.associateBy { p -> p.lessonId }) }
+                syncRecommendationIfUnmodified()
             }
         }
         viewModelScope.launch {
             repository.observePracticeLogs().collect { logs ->
                 _uiState.update { it.copy(practiceLogs = logs) }
+                syncRecommendationIfUnmodified()
             }
         }
         viewModelScope.launch {
             repository.observeSpacedRepetition().collect { cards ->
                 _uiState.update { it.copy(spacedRepetitionCards = cards) }
+                syncRecommendationIfUnmodified()
             }
         }
         viewModelScope.launch {
@@ -1881,10 +1889,68 @@ class GuitarTrainerViewModel(
         }
     }
 
-    private fun persistCurrentTodaySession() {
-        hasRestoredTodaySession = true
-        val gen = ++sessionPersistGeneration
+    /**
+     * Keeps the hero task, tempo, mode, and proposed plan aligned with recommendation evidence
+     * ONLY for a fresh, unmodified proposed session (never overrides user selection or restored/active sessions).
+     */
+    private fun syncRecommendationIfUnmodified() {
         val state = _uiState.value
+        if (hasRestoredTodaySession || state.userSelectedStarterTask || state.todaySessionStatus != SessionStatus.PROPOSED) {
+            return
+        }
+        val rec = state.todayRecommendation
+        val task = TodayPracticePlanner.starterTasks.firstOrNull { it.id == rec.taskId } ?: return
+        if (state.todaySelectedStarterTaskId == task.id && state.starterPlayBpm == rec.suggestedBpm && state.starterPlayMode == rec.suggestedMode) {
+            return
+        }
+        _uiState.update { current ->
+            if (current.userSelectedStarterTask || current.todaySessionStatus != SessionStatus.PROPOSED) return@update current
+            val proposed = TodayPracticePlanner.buildPlan(
+                goal = current.todayGoal,
+                totalMinutes = current.todaySessionMinutes,
+                dueReviewCount = current.masteryDueCount,
+                nextLessonTitle = current.nextRecommendedLesson?.title,
+                starterTask = task,
+            )
+            current.copy(
+                todaySelectedStarterTaskId = task.id,
+                starterPlayBpm = rec.suggestedBpm,
+                starterPlayMode = rec.suggestedMode,
+                starterCurrentCue = task.events.firstOrNull()?.cueLabel,
+                todayDeliberateSession = DeliberatePracticeSession(targetBpm = rec.suggestedBpm),
+                todayPlanSteps = TodayPracticePlanner.reconcilePlanSteps(current.todayPlanSteps, proposed),
+            )
+        }
+    }
+
+    fun applyRecommendedTask() {
+        val rec = _uiState.value.todayRecommendation
+        val task = TodayPracticePlanner.starterTasks.firstOrNull { it.id == rec.taskId } ?: return
+        stopPlayback()
+        _uiState.update { current ->
+            val proposed = TodayPracticePlanner.buildPlan(
+                goal = current.todayGoal,
+                totalMinutes = current.todaySessionMinutes,
+                dueReviewCount = current.masteryDueCount,
+                nextLessonTitle = current.nextRecommendedLesson?.title,
+                starterTask = task,
+            )
+            current.copy(
+                userSelectedStarterTask = false,
+                todaySelectedStarterTaskId = task.id,
+                starterPlayBpm = rec.suggestedBpm,
+                starterPlayMode = rec.suggestedMode,
+                starterCurrentBeat = 0f,
+                starterCurrentCue = task.events.firstOrNull()?.cueLabel,
+                starterCompletedMessage = null,
+                todayDeliberateSession = DeliberatePracticeSession(targetBpm = rec.suggestedBpm),
+                todayPlanSteps = TodayPracticePlanner.reconcilePlanSteps(current.todayPlanSteps, proposed),
+            )
+        }
+        persistCurrentTodaySession()
+    }
+
+    private fun buildTodaySessionEntity(state: GuitarTrainerUiState): TodaySessionEntity {
         val payload = TodaySessionPayload(
             deliberate = state.todayDeliberateSession,
             starterConfig = PersistedStarterConfig(
@@ -1894,7 +1960,7 @@ class GuitarTrainerViewModel(
                 mix = state.starterMix,
             ),
         )
-        val entity = TodaySessionEntity(
+        return TodaySessionEntity(
             id = "current",
             sessionId = state.todaySessionId,
             status = state.todaySessionStatus.name,
@@ -1907,20 +1973,29 @@ class GuitarTrainerViewModel(
             reflectionNote = state.todayReflectionNote,
             updatedAtEpochMs = System.currentTimeMillis(),
         )
+    }
+
+    private fun persistCurrentTodaySession() {
+        hasRestoredTodaySession = true
+        val gen = ++sessionPersistGeneration
+        val entity = buildTodaySessionEntity(_uiState.value)
         viewModelScope.launch {
-            // Drop stale snapshot if a newer save or discard has already been issued.
-            if (gen != sessionPersistGeneration) return@launch
-            try {
-                repository.saveTodaySession(entity)
-                if (gen == sessionPersistGeneration && _uiState.value.todayPersistenceError != null) {
-                    _uiState.update { it.copy(todayPersistenceError = null) }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (gen == sessionPersistGeneration) {
-                    _uiState.update {
-                        it.copy(todayPersistenceError = "Session could not be saved locally: ${error.message ?: "storage error"}")
+            sessionPersistenceMutex.withLock {
+                // Re-check generation inside the serialized mutex so a stale save can NEVER overwrite
+                // a newer save or resurrect a discarded session even after an arbitrary suspend delay.
+                if (gen != sessionPersistGeneration) return@withLock
+                try {
+                    repository.saveTodaySession(entity)
+                    if (gen == sessionPersistGeneration && _uiState.value.todayPersistenceError != null) {
+                        _uiState.update { it.copy(todayPersistenceError = null) }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    if (gen == sessionPersistGeneration) {
+                        _uiState.update {
+                            it.copy(todayPersistenceError = "Session could not be saved locally: ${error.message ?: "storage error"}")
+                        }
                     }
                 }
             }
@@ -1961,7 +2036,7 @@ class GuitarTrainerViewModel(
 
     fun completeTodaySession() {
         val state = _uiState.value
-        // Strictly idempotent: repeated finish calls never create duplicate logs or alter history.
+        // Strictly idempotent both in-memory and durably in the repository transaction.
         if (state.todaySessionStatus == SessionStatus.COMPLETED || state.todaySessionId in completedTodaySessionIds) {
             return
         }
@@ -1970,27 +2045,36 @@ class GuitarTrainerViewModel(
         stopSessionTimer()
         val finalElapsed = _uiState.value.todayElapsedSeconds
         val summary = TodayPracticePlanner.summarizeActiveVsReview(state.todayPlanSteps, finalElapsed)
-        _uiState.update {
+        val updatedState = _uiState.updateAndGet {
             it.copy(
                 todaySessionStatus = SessionStatus.COMPLETED,
                 todayRestoredNotice = false,
                 statusMessage = "Session complete: ${summary.completedSteps}/${state.todayPlanSteps.size} activities (${finalElapsed}s elapsed).",
             )
         }
-        persistCurrentTodaySession()
+        hasRestoredTodaySession = true
+        val gen = ++sessionPersistGeneration
+        val completedEntity = buildTodaySessionEntity(updatedState)
+        // Explicit ungraded sentinel (-1) so plan completion never distorts musical accuracy stats.
+        val completionLog = PracticeLogEntity(
+            mode = "Today Session",
+            summary = "[${completedEntity.sessionId}] ${state.todayGoal.label} · ${summary.completedSteps} done · ${summary.skippedSteps} skipped · ${finalElapsed}s",
+            scorePercent = com.muffledcry.guitartrainer.data.ProgressSnapshotMerger.UNGRADED_SCORE_SENTINEL,
+            timestampEpochMs = System.currentTimeMillis(),
+        )
         viewModelScope.launch {
-            try {
-                // Do NOT encode plan-completion % as a musical accuracy score!
-                repository.recordPracticeLog(
-                    mode = "Today Session",
-                    summary = "${state.todayGoal.label} · ${summary.completedSteps} done · ${summary.skippedSteps} skipped · ${finalElapsed}s",
-                    scorePercent = 0,
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(todayPersistenceError = "Session completed, but history log could not be saved.")
+            sessionPersistenceMutex.withLock {
+                if (gen != sessionPersistGeneration) return@withLock
+                try {
+                    repository.completeTodaySessionAtomically(completedEntity, completionLog)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    if (gen == sessionPersistGeneration) {
+                        _uiState.update {
+                            it.copy(todayPersistenceError = "Session completed, but durable save failed: ${error.message ?: "storage error"}")
+                        }
+                    }
                 }
             }
         }
@@ -2006,6 +2090,7 @@ class GuitarTrainerViewModel(
             current.copy(
                 todaySessionId = "session_${rhythmClock.nowNanos()}",
                 todaySessionStatus = SessionStatus.PROPOSED,
+                userSelectedStarterTask = false,
                 todayElapsedSeconds = 0,
                 todayReflectionNote = "",
                 todayRestoredNotice = false,
@@ -2022,15 +2107,17 @@ class GuitarTrainerViewModel(
             )
         }
         viewModelScope.launch {
-            if (gen != sessionPersistGeneration) return@launch
-            try {
-                repository.clearTodaySession()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (gen == sessionPersistGeneration) {
-                    _uiState.update {
-                        it.copy(todayPersistenceError = "Could not clear previous session: ${error.message ?: "storage error"}")
+            sessionPersistenceMutex.withLock {
+                if (gen != sessionPersistGeneration) return@withLock
+                try {
+                    repository.clearTodaySession()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    if (gen == sessionPersistGeneration) {
+                        _uiState.update {
+                            it.copy(todayPersistenceError = "Could not clear previous session: ${error.message ?: "storage error"}")
+                        }
                     }
                 }
             }
@@ -2094,6 +2181,7 @@ class GuitarTrainerViewModel(
                 starterTask = task,
             )
             current.copy(
+                userSelectedStarterTask = true,
                 todaySelectedStarterTaskId = task.id,
                 starterPlayBpm = task.defaultBpm,
                 starterPlayMode = task.mode,

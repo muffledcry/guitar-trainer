@@ -84,15 +84,32 @@ fun TodayScreen(
                 )
             }
 
-            // Evidence-driven recommendation + Hero Play Now card
+            // Evidence-driven recommendation + Hero Play Now card (aligned or explicitly distinguished!)
+            val isRecommendedSelected = selectedTask.id == recommendation.taskId
+            val heroBadge = if (isRecommendedSelected) {
+                "RECOMMENDED · ${state.starterPlayMode.label}"
+            } else {
+                "SELECTED · ${state.starterPlayMode.label}"
+            }
+            val heroSubtitle = if (isRecommendedSelected) {
+                "${selectedTask.description}\nWhy now: ${recommendation.rationale}\nEvidence: ${recommendation.evidenceBasis}"
+            } else {
+                "${selectedTask.description}\nFocus: ${selectedTask.focusHint}\n(Recommended instead: ${recommendation.headline} · ${recommendation.evidenceBasis})"
+            }
             StudioTaskCard(
-                badge = "RECOMMENDED · ${state.starterPlayMode.label}",
+                badge = heroBadge,
                 title = selectedTask.title,
-                subtitle = "${selectedTask.description}\nWhy now: ${recommendation.rationale}\nEvidence: ${recommendation.evidenceBasis}",
+                subtitle = heroSubtitle,
                 durationLabel = "${selectedTask.durationSeconds}s · ${selectedTask.timeSignature.label}",
                 highlighted = true,
                 footer = {
                     Column(verticalArrangement = Arrangement.spacedBy(StudioSpacing.sm)) {
+                        if (!isRecommendedSelected) {
+                            OutlinedButton(
+                                onClick = viewModel::applyRecommendedTask,
+                                modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = StudioSpacing.minTouchTarget),
+                            ) { Text("Use recommended: ${recommendation.headline}") }
+                        }
                         // Mode selector: Free Explore / Guided / Perform
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),

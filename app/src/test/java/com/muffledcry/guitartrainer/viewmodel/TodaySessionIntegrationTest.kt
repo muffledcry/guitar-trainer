@@ -50,7 +50,8 @@ class TodaySessionIntegrationTest {
         runCurrent()
 
         val originalPlayStep = vm.uiState.value.todayPlanSteps.first { it.taskKey.startsWith("play:") }
-        assertEquals("play:starter_01_open_pulse", originalPlayStep.taskKey)
+        val originalTaskKey = originalPlayStep.taskKey
+        assertEquals("play:${vm.uiState.value.todayRecommendation.taskId}", originalTaskKey)
         vm.toggleTodayStepCompleted(originalPlayStep.id)
         val completedRecord = vm.uiState.value.todayPlanSteps.first { it.id == originalPlayStep.id }
         assertTrue(completedRecord.completed)
@@ -60,7 +61,7 @@ class TodaySessionIntegrationTest {
         // and add the new task as a fresh unstarted step.
         vm.selectStarterPlayTask("starter_03_em_am_switch")
         val steps = vm.uiState.value.todayPlanSteps
-        val keptOld = steps.first { it.taskKey == "play:starter_01_open_pulse" }
+        val keptOld = steps.first { it.taskKey == originalTaskKey }
         val newPlay = steps.first { it.taskKey == "play:starter_03_em_am_switch" }
         assertTrue(keptOld.completed)
         assertEquals(completedRecord.title, keptOld.title)
@@ -104,7 +105,10 @@ class TodaySessionIntegrationTest {
         assertEquals(SessionStatus.COMPLETED, vm.uiState.value.todaySessionStatus)
         val logs = repo.observePracticeLogs().first()
         assertEquals(1, logs.count { it.mode == "Today Session" })
-        assertEquals(0, logs.first { it.mode == "Today Session" }.scorePercent)
+        assertEquals(
+            com.muffledcry.guitartrainer.data.ProgressSnapshotMerger.UNGRADED_SCORE_SENTINEL,
+            logs.first { it.mode == "Today Session" }.scorePercent,
+        )
 
         // Cannot reopen a completed session.
         vm.startTodaySession()
@@ -218,5 +222,63 @@ class TodaySessionIntegrationTest {
         advanceTimeBy(3_000L)
         runCurrent()
         assertEquals("No audio events after stop", clicksBeforeStop, recorder.playedClicks.size)
+    }
+
+    @Test
+    fun recommendationAlignment_syncsUnmodifiedProposedButPreservesExplicitOverride() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(7))
+        runCurrent()
+
+        // Async evidence arrives: 1 completed lesson + 75% assessed -> recommends Em Downbeat Groove.
+        repo.recordLessonCompletion("lesson_01_open_strings", 75, nowMs = 1000L)
+        repo.recordPracticeLog("Lesson", "Lesson 1", scorePercent = 75, nowMs = 1000L)
+        runCurrent()
+        assertEquals("starter_02_em_downbeats", vm.uiState.value.todayRecommendation.taskId)
+        assertEquals("starter_02_em_downbeats", vm.uiState.value.todaySelectedStarterTaskId)
+
+        // Explicit user override must NOT be overwritten when new evidence arrives.
+        vm.selectStarterPlayTask("starter_04_call_response")
+        assertTrue(vm.uiState.value.userSelectedStarterTask)
+        repo.recordPracticeLog("Fretboard Mastery", "Standard 0-5", scorePercent = 50, nowMs = 2000L)
+        runCurrent()
+        assertEquals("starter_04_call_response", vm.uiState.value.todaySelectedStarterTaskId)
+
+        // applyRecommendedTask aligns back cleanly.
+        vm.applyRecommendedTask()
+        assertFalse(vm.uiState.value.userSelectedStarterTask)
+        assertEquals(vm.uiState.value.todayRecommendation.taskId, vm.uiState.value.todaySelectedStarterTaskId)
+    }
+
+    @Test
+    fun persistenceMutex_preventsStaleSaveFromResurrectingDiscardedSession() = runTest {
+        val delegate = InMemoryGuitarTrainerRepository()
+        val firstSaveStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseFirstSave = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var saveCalls = 0
+        val delayedRepo = object : com.muffledcry.guitartrainer.data.GuitarTrainerRepository by delegate {
+            override suspend fun saveTodaySession(session: TodaySessionEntity) {
+                saveCalls++
+                if (saveCalls == 1) {
+                    firstSaveStarted.complete(Unit)
+                    releaseFirstSave.await()
+                }
+                delegate.saveTodaySession(session)
+            }
+        }
+
+        val vm = GuitarTrainerViewModel(delayedRepo, NoOpGuitarAudioPlayer(), Random(8))
+        runCurrent()
+
+        vm.updateTodayReflection("Old note before discard")
+        runCurrent()
+        firstSaveStarted.await() // First save is suspended inside mutex
+        vm.discardTodaySession()   // Queued behind mutex with newer generation
+        releaseFirstSave.complete(Unit)
+        runCurrent()
+
+        // After mutex drains, discard wins — old session is NOT resurrected!
+        assertNull(delegate.observeTodaySession().first())
+        assertEquals("", vm.uiState.value.todayReflectionNote)
     }
 }

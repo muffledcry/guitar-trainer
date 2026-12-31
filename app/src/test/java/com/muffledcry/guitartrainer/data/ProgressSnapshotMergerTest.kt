@@ -141,4 +141,28 @@ class ProgressSnapshotMergerTest {
         assertTrue(reviewed.attempts > 0)
         assertEquals(0, reviewed.streak)
     }
+
+    @Test
+    fun validateSnapshot_allowsUngradedSentinelOnlyForUngradedModes() {
+        ProgressSnapshotMerger.validateSnapshot(
+            ProgressSnapshot(
+                schemaVersion = 2,
+                lessons = emptyList(),
+                logs = listOf(PracticeLogEntity(1, "Today Session", "[s1] 2 done", -1, 1000L)),
+            )
+        )
+        var rejected = false
+        try {
+            ProgressSnapshotMerger.validateSnapshot(
+                ProgressSnapshot(
+                    schemaVersion = 2,
+                    lessons = emptyList(),
+                    logs = listOf(PracticeLogEntity(2, "Drill", "Sight reading", -1, 1000L)),
+                )
+            )
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
 }
