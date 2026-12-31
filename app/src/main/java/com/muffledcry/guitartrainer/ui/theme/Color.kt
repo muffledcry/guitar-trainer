@@ -68,3 +68,38 @@ val DarkGuitarColorScheme = darkColorScheme(
     surfaceContainerHigh = Color(0xFF302922),
     surfaceContainerHighest = Color(0xFF3B332B),
 )
+
+// High-contrast zero-blue variants for low-vision / bright-room guitar practice
+val HighContrastLightGuitarColorScheme = LightGuitarColorScheme.copy(
+    primary = Color(0xFF8C2D09),
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = Color(0xFF5E3C00),
+    onSecondary = Color(0xFFFFFFFF),
+    tertiary = Color(0xFF1F4D21),
+    onTertiary = Color(0xFFFFFFFF),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF140E0A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF140E0A),
+    outline = Color(0xFF4A3D32),
+    outlineVariant = Color(0xFF857466),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF5EFE6),
+)
+
+val HighContrastDarkGuitarColorScheme = DarkGuitarColorScheme.copy(
+    primary = Color(0xFFFFCFBA),
+    onPrimary = Color(0xFF380F00),
+    secondary = Color(0xFFFFD89E),
+    onSecondary = Color(0xFF2B1800),
+    tertiary = Color(0xFFC8EBC7),
+    onTertiary = Color(0xFF072109),
+    background = Color(0xFF0D0A08),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF0D0A08),
+    onSurface = Color(0xFFFFFFFF),
+    outline = Color(0xFFD4C4B4),
+    outlineVariant = Color(0xFF9C8D7E),
+    surfaceContainerLowest = Color(0xFF080605),
+    surfaceContainerLow = Color(0xFF181410),
+)

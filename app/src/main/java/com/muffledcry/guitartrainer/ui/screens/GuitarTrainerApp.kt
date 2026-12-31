@@ -213,23 +213,29 @@ fun GuitarTrainerApp(
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
-                        AppDestination.entries.forEach { dest ->
-                            NavigationBarItem(
-                                selected = state.destination == dest,
-                                onClick = { viewModel.selectDestination(dest) },
-                                icon = { Icon(destinationIcon(dest), contentDescription = dest.label) },
-                                label = {
-                                    Text(
-                                        text = dest.label,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            AppDestination.entries.forEach { dest ->
+                                NavigationBarItem(
+                                    selected = state.destination == dest,
+                                    onClick = { viewModel.selectDestination(dest) },
+                                    icon = { Icon(destinationIcon(dest), contentDescription = dest.label) },
+                                    label = {
+                                        Text(
+                                            text = dest.label,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -287,6 +293,7 @@ fun GuitarTrainerApp(
                         onPrint = {
                             val title = "Guitar Trainer · Key of ${state.activeStaffKeySignature.displayName}"
                             val subtitle = when (state.destination) {
+                                AppDestination.TODAY -> "Today Practice Planner"
                                 AppDestination.CHORDS -> "${state.activeChordVoicing.symbol(state.keySignature)} (${state.activeChordVoicing.name})"
                                 AppDestination.EXPLORE -> if (state.workbenchMode == WorkbenchMode.PROGRESSIONS) {
                                     state.resolvedProgression.template.name
@@ -322,6 +329,11 @@ fun GuitarTrainerApp(
 
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (state.destination) {
+                            AppDestination.TODAY -> TodayScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                isExpanded = !isCompact,
+                            )
                             AppDestination.EXPLORE -> ExploreWorkspace(
                                 state = state,
                                 viewModel = viewModel,
@@ -380,6 +392,7 @@ fun GuitarTrainerApp(
 }
 
 private fun destinationIcon(dest: AppDestination): ImageVector = when (dest) {
+    AppDestination.TODAY -> GuitarIcons.Play
     AppDestination.EXPLORE -> GuitarIcons.Explore
     AppDestination.CHORDS -> GuitarIcons.Chords
     AppDestination.LESSONS -> GuitarIcons.Lessons
@@ -411,6 +424,7 @@ private fun TopActionBar(
     ) {
         Text(
             text = when (state.destination) {
+                AppDestination.TODAY -> "Today"
                 AppDestination.EXPLORE -> "Guitar Trainer"
                 AppDestination.CHORDS -> "Chord Positions"
                 AppDestination.LESSONS -> if (state.lessonsSubTab == LessonsSubTab.STYLE_OF) "Style Of Guitarists" else "Curriculum"
@@ -425,7 +439,7 @@ private fun TopActionBar(
             modifier = Modifier.weight(1f),
         )
 
-        if (state.destination != AppDestination.TUNER && state.destination != AppDestination.LESSONS) Button(
+        if (state.destination != AppDestination.TUNER && state.destination != AppDestination.LESSONS && state.destination != AppDestination.TODAY) Button(
             onClick = onRandomize,
             shape = CircleShape,
             modifier = Modifier

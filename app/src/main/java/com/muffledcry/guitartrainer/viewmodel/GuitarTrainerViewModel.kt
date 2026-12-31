@@ -10,6 +10,7 @@ import com.muffledcry.guitartrainer.data.PracticeLogEntity
 import com.muffledcry.guitartrainer.domain.ChordCatalog
 import com.muffledcry.guitartrainer.domain.ChordQuality
 import com.muffledcry.guitartrainer.domain.ChordVoicing
+import com.muffledcry.guitartrainer.domain.DeliberatePracticeSession
 import com.muffledcry.guitartrainer.domain.EarTrainingEngine
 import com.muffledcry.guitartrainer.domain.EarTrainingDifficulty
 import com.muffledcry.guitartrainer.domain.EarTrainingMode
@@ -17,11 +18,16 @@ import com.muffledcry.guitartrainer.domain.EarTrainingQuestion
 import com.muffledcry.guitartrainer.domain.FretNote
 import com.muffledcry.guitartrainer.domain.FretPosition
 import com.muffledcry.guitartrainer.domain.FretboardMastery
+import com.muffledcry.guitartrainer.domain.LearnerGoal
 import com.muffledcry.guitartrainer.domain.MasteryConfig
 import com.muffledcry.guitartrainer.domain.MasteryOutcome
 import com.muffledcry.guitartrainer.domain.MasteryRound
+import com.muffledcry.guitartrainer.domain.PersonalSongCard
 import com.muffledcry.guitartrainer.domain.SpacedRepetitionCard
 import com.muffledcry.guitartrainer.domain.SpacedRepetitionScheduler
+import com.muffledcry.guitartrainer.domain.StarterPlayTask
+import com.muffledcry.guitartrainer.domain.TodayPlanStep
+import com.muffledcry.guitartrainer.domain.TodayPracticePlanner
 import com.muffledcry.guitartrainer.domain.GuitarTuning
 import com.muffledcry.guitartrainer.domain.GuitaristStyleCatalog
 import com.muffledcry.guitartrainer.domain.GuitaristStyleProfile
@@ -66,6 +72,7 @@ import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 enum class AppDestination(val label: String) {
+    TODAY("Today"),
     EXPLORE("Explore"),
     CHORDS("Chords"),
     LESSONS("Lessons"),
@@ -186,6 +193,21 @@ data class GuitarTrainerUiState(
     val rhythmTapFeedback: String? = null,
     val rhythmOnBeatCount: Int = 0,
     val rhythmTapCount: Int = 0,
+    // Today Practice Planner & Deliberate Practice (issue #23)
+    val todayGoal: LearnerGoal = LearnerGoal.GENERAL_FOUNDATION,
+    val todaySessionMinutes: Int = 15,
+    val todaySelectedStarterTaskId: String = TodayPracticePlanner.starterTasks.first().id,
+    val todayPlanSteps: List<TodayPlanStep> = TodayPracticePlanner.buildPlan(
+        goal = LearnerGoal.GENERAL_FOUNDATION,
+        totalMinutes = 15,
+        dueReviewCount = 0,
+        nextLessonTitle = LessonCatalog.allLessons.first().title,
+        starterTask = TodayPracticePlanner.starterTasks.first(),
+    ),
+    val todayDeliberateSession: DeliberatePracticeSession = DeliberatePracticeSession(
+        targetBpm = TodayPracticePlanner.starterTasks.first().defaultBpm,
+    ),
+    val personalSongCards: List<PersonalSongCard> = emptyList(),
     // Status feedback
     val statusMessage: String? = null,
 ) {
@@ -1677,6 +1699,138 @@ class GuitarTrainerViewModel(
         if (state.audioEnabled && round.feedback != null) {
             stopPlayback()
             audioPlayer.pluckNote(question.midi)
+        }
+    }
+
+    // --- Today Practice Planner & Deliberate Practice (issue #23) ---
+
+    fun selectTodayDuration(minutes: Int) {
+        val state = _uiState.value
+        val starter = TodayPracticePlanner.starterTasks.firstOrNull { it.id == state.todaySelectedStarterTaskId }
+            ?: TodayPracticePlanner.starterTasks.first()
+        _uiState.update { current ->
+            current.copy(
+                todaySessionMinutes = minutes.coerceIn(TodayPracticePlanner.MIN_CUSTOM_MINUTES, TodayPracticePlanner.MAX_CUSTOM_MINUTES),
+                todayPlanSteps = TodayPracticePlanner.buildPlan(
+                    goal = current.todayGoal,
+                    totalMinutes = minutes,
+                    dueReviewCount = current.masteryDueCount,
+                    nextLessonTitle = current.nextRecommendedLesson?.title,
+                    starterTask = starter,
+                ),
+            )
+        }
+    }
+
+    fun selectTodayGoal(goal: LearnerGoal) {
+        _uiState.update { current ->
+            val starter = TodayPracticePlanner.starterTasks.firstOrNull { it.id == current.todaySelectedStarterTaskId }
+                ?: TodayPracticePlanner.starterTasks.first()
+            current.copy(
+                todayGoal = goal,
+                todayPlanSteps = TodayPracticePlanner.buildPlan(
+                    goal = goal,
+                    totalMinutes = current.todaySessionMinutes,
+                    dueReviewCount = current.masteryDueCount,
+                    nextLessonTitle = current.nextRecommendedLesson?.title,
+                    starterTask = starter,
+                ),
+            )
+        }
+    }
+
+    fun selectStarterPlayTask(taskId: String) {
+        val task = TodayPracticePlanner.starterTasks.firstOrNull { it.id == taskId } ?: return
+        _uiState.update { current ->
+            current.copy(
+                todaySelectedStarterTaskId = task.id,
+                todayDeliberateSession = DeliberatePracticeSession(targetBpm = task.defaultBpm),
+                todayPlanSteps = TodayPracticePlanner.buildPlan(
+                    goal = current.todayGoal,
+                    totalMinutes = current.todaySessionMinutes,
+                    dueReviewCount = current.masteryDueCount,
+                    nextLessonTitle = current.nextRecommendedLesson?.title,
+                    starterTask = task,
+                ),
+            )
+        }
+    }
+
+    fun launchStarterPlayTask(task: StarterPlayTask) {
+        stopPlayback()
+        selectStarterPlayTask(task.id)
+        _uiState.update {
+            it.copy(
+                keySignature = task.keySignature,
+                rightHandStyle = task.rightHandStyle,
+                rhythmBpm = task.defaultBpm,
+                rhythmTimeSignature = task.timeSignature,
+                destination = AppDestination.DRILL,
+                drillSubTab = DrillSubTab.RHYTHM,
+                statusMessage = "Ready to play: ${task.title} (${task.defaultBpm} BPM, ${task.timeSignature.label})",
+            )
+        }
+    }
+
+    fun moveTodayStep(fromIndex: Int, toIndex: Int) {
+        _uiState.update { current ->
+            current.copy(todayPlanSteps = TodayPracticePlanner.moveStep(current.todayPlanSteps, fromIndex, toIndex))
+        }
+    }
+
+    fun toggleTodayStepCompleted(stepId: String) {
+        _uiState.update { current ->
+            current.copy(
+                todayPlanSteps = current.todayPlanSteps.map { step ->
+                    if (step.id == stepId) step.copy(completed = !step.completed, skipped = false) else step
+                }
+            )
+        }
+    }
+
+    fun skipTodayStep(stepId: String) {
+        _uiState.update { current ->
+            current.copy(
+                todayPlanSteps = current.todayPlanSteps.map { step ->
+                    if (step.id == stepId) step.copy(skipped = !step.skipped, completed = false) else step
+                }
+            )
+        }
+    }
+
+    fun selectTodayLadderIndex(index: Int) {
+        _uiState.update { current ->
+            val maxIdx = current.todayDeliberateSession.ladderBpms.lastIndex
+            current.copy(
+                todayDeliberateSession = current.todayDeliberateSession.copy(
+                    currentLadderIndex = index.coerceIn(0, maxIdx)
+                )
+            )
+        }
+    }
+
+    fun recordTodayRepetitionOutcome(clean: Boolean) {
+        _uiState.update { current ->
+            current.copy(
+                todayDeliberateSession = TodayPracticePlanner.recordRepetition(current.todayDeliberateSession, clean)
+            )
+        }
+    }
+
+    fun savePersonalSongCard(card: PersonalSongCard) {
+        if (card.title.isBlank()) return
+        _uiState.update { current ->
+            val remaining = current.personalSongCards.filterNot { it.id == card.id }
+            current.copy(
+                personalSongCards = listOf(card) + remaining,
+                statusMessage = "Saved private song card '${card.title}' locally.",
+            )
+        }
+    }
+
+    fun removePersonalSongCard(cardId: String) {
+        _uiState.update { current ->
+            current.copy(personalSongCards = current.personalSongCards.filterNot { it.id == cardId })
         }
     }
 

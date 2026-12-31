@@ -231,6 +231,14 @@ object GuitarIcons {
         }
     }
 
+    val Play: ImageVector by lazy {
+        icon("Play") {
+            fillPath {
+                moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close()
+            }
+        }
+    }
+
     val Stop: ImageVector by lazy {
         icon("Stop") {
             fillPath {
