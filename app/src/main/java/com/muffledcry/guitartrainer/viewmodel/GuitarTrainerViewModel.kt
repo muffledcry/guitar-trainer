@@ -2019,6 +2019,15 @@ class GuitarTrainerViewModel(
     }
 
     fun startTodaySession() {
+        if (pendingCompletion != null) {
+            _uiState.update {
+                it.copy(
+                    hasPendingCompletionSave = true,
+                    statusMessage = "Save the finished session before starting a new one.",
+                )
+            }
+            return
+        }
         val status = _uiState.value.todaySessionStatus
         if (status == SessionStatus.ACTIVE) return
         if (status == SessionStatus.COMPLETED || status == SessionStatus.DISCARDED) {
@@ -2091,8 +2100,18 @@ class GuitarTrainerViewModel(
     fun completeTodaySession() {
         val state = _uiState.value
         if (state.todaySessionId in completedTodaySessionIds) return
-        if (pendingCompletion?.session?.sessionId == state.todaySessionId) {
-            retryPendingCompletion()
+        val unresolved = pendingCompletion
+        if (unresolved != null) {
+            if (unresolved.session.sessionId == state.todaySessionId) {
+                retryPendingCompletion()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        hasPendingCompletionSave = true,
+                        statusMessage = "Previous completion is still unsaved. Tap Retry save first.",
+                    )
+                }
+            }
             return
         }
         if (state.todaySessionStatus == SessionStatus.COMPLETED) return
@@ -2134,12 +2153,8 @@ class GuitarTrainerViewModel(
         }
     }
 
-    fun discardTodaySession() {
-        stopPlayback()
-        stopSessionTimer()
-        val gen = ++sessionPersistGeneration
-        val state = _uiState.value
-        val starter = state.activeStarterTask
+    private fun resetToFreshProposedSession() {
+        val starter = _uiState.value.activeStarterTask
         _uiState.update { current ->
             current.copy(
                 todaySessionId = "session_${rhythmClock.nowNanos()}",
@@ -2148,7 +2163,8 @@ class GuitarTrainerViewModel(
                 todayElapsedSeconds = 0,
                 todayReflectionNote = "",
                 todayRestoredNotice = false,
-                todayPersistenceError = if (pendingCompletion != null) current.todayPersistenceError else null,
+                todayPersistenceError = null,
+                hasPendingCompletionSave = false,
                 starterCompletedMessage = null,
                 todayPlanSteps = TodayPracticePlanner.buildPlan(
                     goal = current.todayGoal,
@@ -2160,14 +2176,52 @@ class GuitarTrainerViewModel(
                 todayDeliberateSession = DeliberatePracticeSession(targetBpm = starter.defaultBpm),
             )
         }
+    }
+
+    fun discardTodaySession() {
+        stopPlayback()
+        stopSessionTimer()
+        if (pendingCompletion != null) {
+            // Do NOT replace the unresolved completion with a new PROPOSED ID before durable flush succeeds.
+            _uiState.update {
+                it.copy(
+                    hasPendingCompletionSave = true,
+                    statusMessage = "Saving previous completion before starting a new plan…",
+                )
+            }
+            viewModelScope.launch {
+                sessionPersistenceMutex.withLock {
+                    if (!flushPendingCompletionLocked()) {
+                        _uiState.update {
+                            it.copy(
+                                hasPendingCompletionSave = true,
+                                todayPersistenceError = it.todayPersistenceError
+                                    ?: "Previous completion is not yet saved. Tap Retry save before starting a new plan.",
+                            )
+                        }
+                        return@withLock
+                    }
+                    val gen = ++sessionPersistGeneration
+                    try {
+                        repository.clearTodaySession()
+                        resetToFreshProposedSession()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (gen == sessionPersistGeneration) {
+                            _uiState.update {
+                                it.copy(todayPersistenceError = "Could not clear previous session: ${error.message ?: "storage error"}")
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+        val gen = ++sessionPersistGeneration
+        resetToFreshProposedSession()
         viewModelScope.launch {
             sessionPersistenceMutex.withLock {
-                // Flush any committed completion before clearing the current-session slot so a new
-                // plan can never erase a pending completion record.
-                if (pendingCompletion != null) {
-                    val flushed = flushPendingCompletionLocked()
-                    if (!flushed) return@withLock
-                }
                 if (gen != sessionPersistGeneration) return@withLock
                 try {
                     repository.clearTodaySession()

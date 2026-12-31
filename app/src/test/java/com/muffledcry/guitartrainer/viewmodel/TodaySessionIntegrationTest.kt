@@ -393,4 +393,118 @@ class TodaySessionIntegrationTest {
         assertTrue(vm.uiState.value.statusMessage?.contains("Saved.") == true)
         assertEquals(1, delegate.observePracticeLogs().first().size)
     }
+
+    @Test
+    fun failedCompletion_blocksNewPlanStartAndFinishUntilRetrySucceeds() = runTest {
+        val delegate = InMemoryGuitarTrainerRepository()
+        var failCompletion = true
+        val flakyRepo = object : com.muffledcry.guitartrainer.data.GuitarTrainerRepository by delegate {
+            override suspend fun completeTodaySessionAtomically(
+                session: TodaySessionEntity,
+                log: com.muffledcry.guitartrainer.data.PracticeLogEntity,
+            ) {
+                if (failCompletion) throw IllegalStateException("storage unavailable")
+                delegate.completeTodaySessionAtomically(session, log)
+            }
+        }
+
+        val vm = GuitarTrainerViewModel(flakyRepo, NoOpGuitarAudioPlayer(), Random(12))
+        runCurrent()
+        vm.startTodaySession()
+        runCurrent()
+        val originalId = vm.uiState.value.todaySessionId
+
+        vm.completeTodaySession()
+        runCurrent()
+        assertTrue(vm.uiState.value.hasPendingCompletionSave)
+        assertEquals(originalId, vm.uiState.value.todaySessionId)
+        assertEquals(SessionStatus.COMPLETED, vm.uiState.value.todaySessionStatus)
+        assertEquals(0, delegate.observePracticeLogs().first().size)
+
+        // New plan while completion is unresolved MUST NOT replace the session ID or clear state.
+        vm.discardTodaySession()
+        runCurrent()
+        assertEquals(originalId, vm.uiState.value.todaySessionId)
+        assertEquals(SessionStatus.COMPLETED, vm.uiState.value.todaySessionStatus)
+        assertTrue(vm.uiState.value.hasPendingCompletionSave)
+        assertEquals(0, delegate.observePracticeLogs().first().size)
+
+        // Start session and repeated Finish MUST NOT start or overwrite the unresolved completion.
+        vm.startTodaySession()
+        runCurrent()
+        assertEquals(originalId, vm.uiState.value.todaySessionId)
+        assertEquals(SessionStatus.COMPLETED, vm.uiState.value.todaySessionStatus)
+        vm.completeTodaySession()
+        runCurrent()
+        assertEquals(0, delegate.observePracticeLogs().first().size)
+
+        // Once storage recovers, retry commits exactly once; then New plan succeeds cleanly.
+        failCompletion = false
+        vm.retryPendingCompletion()
+        runCurrent()
+        assertFalse(vm.uiState.value.hasPendingCompletionSave)
+        assertNull(vm.uiState.value.todayPersistenceError)
+        assertEquals(1, delegate.observePracticeLogs().first().size)
+        assertTrue(delegate.observePracticeLogs().first().single().summary.contains("[$originalId]"))
+
+        // Repeated Finish remains strictly idempotent.
+        vm.completeTodaySession()
+        runCurrent()
+        assertEquals(1, delegate.observePracticeLogs().first().size)
+
+        // New plan now clears current slot while preserving the committed history log.
+        vm.discardTodaySession()
+        runCurrent()
+        assertEquals(SessionStatus.PROPOSED, vm.uiState.value.todaySessionStatus)
+        assertNull(delegate.observeTodaySession().first())
+        assertEquals(1, delegate.observePracticeLogs().first().size)
+    }
+
+    @Test
+    fun processRecreation_beforeAndAfterCommit_restoresLastDurableStateWithoutDuplicates() = runTest {
+        val delegate = InMemoryGuitarTrainerRepository()
+        var failCompletion = true
+        val flakyRepo = object : com.muffledcry.guitartrainer.data.GuitarTrainerRepository by delegate {
+            override suspend fun completeTodaySessionAtomically(
+                session: TodaySessionEntity,
+                log: com.muffledcry.guitartrainer.data.PracticeLogEntity,
+            ) {
+                if (failCompletion) throw IllegalStateException("I/O error")
+                delegate.completeTodaySessionAtomically(session, log)
+            }
+        }
+
+        // Process 1: start, fail completion write (last durable state remains ACTIVE/restored PAUSED).
+        val vm1 = GuitarTrainerViewModel(flakyRepo, NoOpGuitarAudioPlayer(), Random(13))
+        runCurrent()
+        vm1.startTodaySession()
+        runCurrent()
+        val sessionId = vm1.uiState.value.todaySessionId
+        vm1.completeTodaySession()
+        runCurrent()
+        assertEquals(0, delegate.observePracticeLogs().first().size)
+
+        // Process 2 (recreated BEFORE durable commit): recovers last durable state as PAUSED.
+        failCompletion = false
+        val vm2 = GuitarTrainerViewModel(flakyRepo, NoOpGuitarAudioPlayer(), Random(14))
+        runCurrent()
+        assertEquals(sessionId, vm2.uiState.value.todaySessionId)
+        assertEquals(SessionStatus.PAUSED, vm2.uiState.value.todaySessionStatus)
+        assertEquals(0, delegate.observePracticeLogs().first().size)
+
+        // Commit now succeeds durably.
+        vm2.completeTodaySession()
+        runCurrent()
+        assertEquals(SessionStatus.COMPLETED, vm2.uiState.value.todaySessionStatus)
+        assertEquals(1, delegate.observePracticeLogs().first().size)
+
+        // Process 3 (recreated AFTER durable commit): restores COMPLETED; repeated Finish is a no-op.
+        val vm3 = GuitarTrainerViewModel(flakyRepo, NoOpGuitarAudioPlayer(), Random(15))
+        runCurrent()
+        assertEquals(sessionId, vm3.uiState.value.todaySessionId)
+        assertEquals(SessionStatus.COMPLETED, vm3.uiState.value.todaySessionStatus)
+        vm3.completeTodaySession()
+        runCurrent()
+        assertEquals(1, delegate.observePracticeLogs().first().size)
+    }
 }

@@ -1,4 +1,4 @@
-# Guitar Trainer — M4 Acceptance Candidate Evidence Index (`#23` / Draft PR `#52`)
+# Guitar Trainer — M4 Acceptance Evidence Index & `#23` Matrix (Draft PR `#52`)
 
 ## Frozen Candidate Metadata
 
@@ -7,66 +7,74 @@
 | Repository | `muffledcry/guitar-trainer` |
 | Branch | `feat/today-planner-a0` |
 | Issue / Parent | `#23` (parent `#16`, Milestone M4 — v1.4.0) |
-| PR | Draft `#52` (HOLD for merge; unmerged) |
-| Base revision | `11928122cbcd521e56985750c9a8a7259af07496` (tree `6eb51ef0b8a2b47162220068c7634ee2175daa04`) |
-| Historical native screenshot capture revision | `59b945551e5909a90c0a2c1071c6a5b73b59544a` (tree `0c594e96777ffbb8a5c7644e73cbfcb68cb356e3`) |
+| PR | Draft `#52` (`mergeable: true`, `mergeable_state: "clean"`, unmerged) |
+| Base revision | `6749015f34d36ed232b27898e0d84818d9a8f941` (tree `75e7ac92e56c1a0e715e94bd50bb7a8c888a0afe`) |
 | Consolidated debug APK | `GuitarTrainer-debug.apk` (12 MB) |
-| Debug APK SHA-256 | `da15b1dfbff535c8db7d8ab32f26fa224fcc413ba7b6168055405fe736c18267` |
-| Automated checks | `125/125` unit/Robolectric tests passed, `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
-| Launch destination | `Explore` (retained pending acceptance of Today) |
+| Debug APK SHA-256 | `467d4b37113e9dd0a05af374b4383992d483fbbc23cf40607b7f92ffe37671fc` |
+| Automated checks | `127/127` unit/Robolectric tests passed, `0` lint errors, `0` code/resource warnings (`42` version-catalog advisories, `7` info) |
+| Launch destination | `Explore` (retained pending owner approval of Today) |
 
 > [!NOTE]
-> The three native Googlebook PNGs below were captured at `59b94555` (tree `0c594e96777ffbb8a5c7644e73cbfcb68cb356e3`) and are retained as **historical native evidence**. They predate the `RECOMMENDED`/`SELECTED` hero alignment fix (`11928122`) and the lifecycle/durable-completion freeze (`HEAD`). Fresh native verification via `app_debug` and screenshot capture will happen in **one consolidated installation** of `GuitarTrainer-debug.apk` (`da15b1df…`).
+> **Persistence boundary honesty:** Total storage failure (where Room itself rejects every write) cannot persist an un-written completion across full process termination without durable storage. This revision prevents `New plan` / `Start session` / repeated `Finish` from replacing or overwriting an unresolved in-memory `PendingCompletion`, retains explicit `Retry save` and truthful unsaved status, and restores from the **last durable Room row** on process recreation (verified both before and after atomic commit without duplicate history insertion).
 
 ---
 
-## Historical Native Screenshots (`59b94555`)
+## Native Googlebook Screenshots (Archived with Exact Provenance)
 
-All screenshots contain synthetic/default local learner state and no sensitive user data.
+All screenshots contain synthetic/default local learner state (no sensitive user data).
 
-| File | Screen / State | Viewport | Theme | Font Scale | Evidence Type | Known Limitations |
+| File | Provenance Revision | Screen / State | Viewport | Theme | Font Scale | Evidence Type |
 |---|---|---|---|---|---|---|
-| [`today-googlebook-expanded-light.png`](today-googlebook-expanded-light.png) | Today 2-pane studio (`PROPOSED` state) | `2880x1662` px (expanded) | Warm neutral light (zero-blue) | Default (`1.0×`) | **Native** (Lenovo Googlebook, historical `59b94555`) | Predates `userSelectedStarterTask` hero alignment fix (`11928122`). |
-| [`today-googlebook-active-free-explore.png`](today-googlebook-active-free-explore.png) | Active `Free Explore` starter-task playback | `2880x1662` px (expanded) | Warm neutral light (zero-blue) | Default (`1.0×`) | **Native** (Lenovo Googlebook, historical `59b94555`) | Audio dispatch/transport verified; human listening across all 6 starter tasks remains open. |
-| [`today-googlebook-high-contrast.png`](today-googlebook-high-contrast.png) | Today 2-pane studio, High Contrast enabled | `2880x1662` px (expanded) | High-Contrast Light (zero-blue) | Default (`1.0×`) | **Native** (Lenovo Googlebook, historical `59b94555`) | Dark high-contrast native screenshot not yet captured. |
+| [`today-googlebook-6749015f-selected-override.png`](today-googlebook-6749015f-selected-override.png) | `6749015f` (`da15b1df…`) | Restored `Open-String Pulse` labeled `SELECTED · Free Explore` with 1-tap `Use recommended: Em Downbeat Groove` | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
+| [`today-googlebook-6749015f-recommended-aligned.png`](today-googlebook-6749015f-recommended-aligned.png) | `6749015f` (`da15b1df…`) | After clicking `Use recommended`: `RECOMMENDED · Guided`, `Em Downbeat Groove`, `60 BPM`, aligned rationale | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (Lenovo Googlebook, `app_debug`) |
+| [`today-googlebook-expanded-light.png`](today-googlebook-expanded-light.png) | `59b94555` (historical) | Today 2-pane studio (`PROPOSED` state) | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (historical; predates hero alignment fix) |
+| [`today-googlebook-active-free-explore.png`](today-googlebook-active-free-explore.png) | `59b94555` (historical) | Active `Free Explore` playback | `2880×1662` px | Warm neutral light (zero-blue) | `1.0×` | **Native** (historical) |
+| [`today-googlebook-high-contrast.png`](today-googlebook-high-contrast.png) | `59b94555` (historical) | High-Contrast Light theme toggle active | `2880×1662` px | High-Contrast Light (zero-blue) | `1.0×` | **Native** (historical) |
 
 ---
 
-## Adaptive & Verification Matrix
+## Criterion-by-Criterion Issue `#23` Acceptance Matrix
 
-| Configuration | Evidence Type | Status |
+| Criterion | Status | Evidence / Gap |
 |---|---|---|
-| Native Googlebook expanded window (`2880×1662`) | **Native** (`app_debug` at `59b94555`) | Historical capture present; targeted re-check pending single install of `da15b1df…`. |
-| Compact phone / conventional phone | **Simulated** (Robolectric `sdk=34` Compose UI tests) | Fixed 5-item compact bottom `NavigationBar` (`>= 48dp` targets), `More Options` for secondary tools. Screenshot pending. |
-| Tall & narrow phone (`320dp` width) | **Simulated** (Robolectric `AdaptiveDesktopUiTest`) | Rhythm `7/8` chip & layout resilience verified. Screenshot pending. |
-| Square / vertically constrained window | **Simulated** (Robolectric `TodayScreenUiTest`) | Controls reachable via scrolling (`performScrollTo().assertIsDisplayed()`). Screenshot pending. |
-| Folded / unfolded foldable | **Not natively tested** | `onStop()` guarded with `!isChangingConfigurations`; no foldable screenshot yet. |
-| Portrait / landscape tablet | **Simulated** (`600dp` / `840dp` breakpoints) | `NavigationRail` + 2-pane layout verified via tests. Screenshot pending. |
-| Dark theme / high contrast / increased font scale | **Partial** | Themes implemented & persisted; light high-contrast verified natively at `59b94555`. Dark & scaled-font screenshots pending. |
+| Editable 3/5/15/30/45-min & custom durations | **PASS** | `TodayPracticePlanner.buildPlan(...)` + unit tests for exact allocations and proportional custom budgets. |
+| Warm-up, spaced review, technique, ear/reading, repertoire, reflection phases | **PASS** | All phases represented in `TodayPlanStep` with active vs review vs reflection summary separation. |
+| Reuse `#10` due scheduling (no competing mastery system) | **PASS** | `SpacedRepetitionScheduler.dueCount(...)` feeds `masteryDueCount` and `recommendTodayActivity(...)`. |
+| Learner goal, recent accuracy & forgotten-skill adaptation | **PASS** | Deterministic `recommendTodayActivity(...)` + `userSelectedStarterTask` alignment/override tests. |
+| Reorder / skip / resume without losing progress | **PASS** | Stable `taskKey` historical preservation in `reconcilePlanSteps(...)` + unit tests. |
+| Slow/isolated practice, 3 consecutive clean reps, tempo ladder, rejoin phrase | **PASS** | `DeliberatePracticeSession` separates consecutive clean streak from cumulative reps; resets on miss/rung change. |
+| Active practice vs review separation (no punitive streak; ungraded sentinel) | **PASS** | `UNGRADED_SCORE_SENTINEL = -1` restricted to `"Today Session"` & `"Free Explore"`; never displayed raw in UI; excluded from `recentPracticeAccuracy`. |
+| Background pause, elapsed-time exclusion & explicit resume | **PARTIAL** | Verified via deterministic test `onHostStop_pausesSessionAndExcludesBackgroundTime` + `!isChangingConfigurations` guard; native Googlebook backgrounding check pending owner confirmation. |
+| Atomic completion, retry & no-overwrite across New plan/start/finish | **PASS** | `PendingCompletion` guards block replacement until flush succeeds; adversarial tests cover failed completion → New plan → start/finish, retry, process recreation before/after commit, and exactly-once history. |
+| Six original playable starter tasks (3 modes: Free Explore / Guided / Perform) | **PARTIAL** | All 6 executable sequences + fractional-beat scheduler + independent mix/loop/hide-hints implemented & instrumented-tested; **human audible listening** across all 6 tasks remains open. |
+| Bring-your-song private local card flow | **PASS** | Room `personal_song_card` entity (`MIGRATION_2_3`), local-only CRUD UI in `TodayScreen.kt` (no fetching or protected content). |
+| Optional local opt-in reminder (quiet hours, off by default) | **NOT IMPLEMENTED** | Not yet built; explicitly reported rather than silently deferred. |
+| Adaptive keyboard, compact/square/expanded/tablet/foldable layout & themes | **PARTIAL** | Zero-blue tokens, high-contrast light/dark persisted, 5-tab compact bar + `NavigationRail` + 2-pane expanded, Robolectric simulated checks pass; native screenshots for compact/foldable/tablet/dark/scaled-font still pending. |
+| A0 design catalog & two independent A-rubric reviews (`>= 85/100`, `V1 >= 4.5/5`, all `>= 4/5`) | **PARTIAL** | Design tokens, `StudioComponents.kt`, and `docs/TODAY_DESIGN_BRIEF.md` complete; **two independent design reviews remain required**. |
 
 ---
 
-## Short Consolidated Owner Acceptance Activity (After Single Install)
+## Consolidated 6-Task Audible Listening Walkthrough (Owner Check)
 
-Install `GuitarTrainer-debug.apk` (SHA-256 `da15b1dfbff535c8db7d8ab32f26fa224fcc413ba7b6168055405fe736c18267`) **without uninstalling or clearing storage**.
+Automated tests verify event dispatch, count-in clicks, fractional-beat scheduling, and cancellation — **they do not establish musical listening quality**. Please listen briefly (~2–3 min total) to each starter task at comfortable volume:
 
-1. **Today alignment & lifecycle check (~1 min)**:
-   - Open `Today`: confirm hero badge says `RECOMMENDED` and matches the rationale.
-   - Pick a different starter task: confirm badge switches to `SELECTED` and `Use recommended` restores it.
-   - Start a session, background the app briefly, return: confirm the session paused cleanly (`PAUSED`) and did not count background time.
-2. **Brief audible check of all 6 starter tasks (~2 min)**:
-   - Play a bar or two of each starter task, noting any obvious pitch, rhythm, count-in, or backing issues (especially **compound meter** and the **full fingerstyle study**).
+1. **Open-String Pulse** (`4/4`): Verify count-in, open-string reference pitch, space on bar 2, steady click/backing balance, clean Stop.
+2. **Em Downbeat Groove** (`4/4`): Verify Em voicing coherence, beat-1 downbeat feel, Guide/Backing/Click toggle independence, Loop wrap.
+3. **Em–Am Two-Bar Change** (`4/4`, 45–65 BPM): Verify smooth chord transition every two bars, tempo slider responsiveness without stale ticks.
+4. **Call & Response Phrase** (`4/4`): Verify call motif clarity and open space for learner answer; confirm `Free Explore` stays ungraded.
+5. **Compound Groove (`6/8`)**: **Specifically verify reliable compound accent grouping** (strong beat 1, secondary beat 4, lighter subdivisions) and pitch choice.
+6. **Complete Fingerstyle Study**: **Listen to the full study end-to-end** (not only opening bars) in slow/loop and `Perform` mode; note any clipping, jarring transitions, or unnatural click balance.
 
 ---
 
 ## Honest Preliminary Self-Assessment (NOT Independent Acceptance)
 
-Per `docs/roadmap/DESIGN_AESTHETICS_STANDARD.md`, independent acceptance requires **two independent reviewers** each scoring **>= 85/100** (every dimension `>= 4/5`, `V1 >= 4.5/5`, target `>= 90/100`). This is an engineering self-check only:
+Per `docs/roadmap/DESIGN_AESTHETICS_STANDARD.md`, two independent assessments scoring **>= 85/100** (`V1 >= 4.5/5`, every dimension `>= 4/5`, target `>= 90/100`) are required. No independent design acceptance is claimed.
 
-| Dimension | Weight | Status / Notes |
+| Dimension | Weight | Preliminary Engineering Notes |
 |---|---:|---|
-| V1 — Visual craft | 30 | Warm-neutral zero-blue studio palette & tokens complete; needs fresh candidate screenshot + independent review. |
-| V2 — Hierarchy & organization | 20 | `RECOMMENDED` vs `SELECTED` alignment resolved; secondary controls accessible without competing hero banners. |
-| V3 — Musical visualization | 20 | 6 playable starter tasks with fractional-beat monotonic scheduler; human listening across all 6 tracks remains open. |
-| V4 — Interaction quality | 15 | Background pause timing fixed, `PendingCompletion` retry path wired to `Retry save` banner, `>= 48dp` targets, atomic idempotency. |
-| V5 — Adaptive experience | 15 | Breakpoints & simulated tests passing; native screenshots for compact/square/foldable/tablet/dark/scaled-font remain open. |
+| V1 — Visual craft | 30 | Warm-neutral zero-blue studio palette confirmed live on `2880×1662` Googlebook screenshots (`6749015f`). |
+| V2 — Hierarchy & organization | 20 | `SELECTED` vs `RECOMMENDED` alignment & 1-tap restore verified live via `app_debug`. |
+| V3 — Musical visualization | 20 | 6 playable starter tasks implemented; complete audible listening check remains open. |
+| V4 — Interaction quality | 15 | Completion durability, retry UX, `>= 48dp` targets, and background pause logic verified by 127/127 tests. |
+| V5 — Adaptive experience | 15 | Expanded Googlebook native evidence captured; compact/square/foldable/tablet/dark/scaled-font captures remain pending. |
