@@ -69,6 +69,12 @@ fun TodayScreen(
 
     val focusAndPlayColumn: @Composable (Modifier) -> Unit = { colMod ->
         Column(modifier = colMod, verticalArrangement = Arrangement.spacedBy(StudioSpacing.md)) {
+            state.todayPersistenceError?.let { err ->
+                StudioStatusBanner(
+                    tone = StudioStatusTone.ERROR,
+                    message = err,
+                )
+            }
             if (state.todayRestoredNotice) {
                 StudioStatusBanner(
                     tone = StudioStatusTone.CAUTION,

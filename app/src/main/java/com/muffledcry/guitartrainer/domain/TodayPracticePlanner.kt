@@ -77,12 +77,21 @@ data class StarterPlayTask(
     val isOriginal: Boolean = true,
 )
 
+@Serializable
 data class StarterPlaybackMix(
     val backingEnabled: Boolean = true,
     val guideEnabled: Boolean = true,
     val clickEnabled: Boolean = true,
     val loopEnabled: Boolean = true,
     val hideHints: Boolean = false,
+)
+
+@Serializable
+data class PersistedStarterConfig(
+    val selectedTaskId: String = "starter_01_open_pulse",
+    val bpm: Int = 64,
+    val mode: StarterTaskMode = StarterTaskMode.FREE_EXPLORE,
+    val mix: StarterPlaybackMix = StarterPlaybackMix(),
 )
 
 @Serializable
@@ -95,6 +104,10 @@ data class TodayPlanStep(
     val targetReps: Int,
     val completed: Boolean = false,
     val skipped: Boolean = false,
+    /** Stable identity of the concrete musical activity (e.g. "play:starter_03_em_am_switch"). */
+    val taskKey: String = id,
+    /** Historical completion timestamp (null until completed). */
+    val completedAtEpochMs: Long? = null,
 )
 
 @Serializable
@@ -134,6 +147,10 @@ data class TodayRecommendation(
     val headline: String,
     val rationale: String,
     val evidenceBasis: String,
+    /** Recommended starting tempo adjusted for recent reliable accuracy (within task min..max). */
+    val suggestedBpm: Int,
+    /** Suggested starting mode for the recommended task. */
+    val suggestedMode: StarterTaskMode,
 )
 
 data class ActiveVsReviewSummary(
@@ -401,7 +418,7 @@ object TodayPracticePlanner {
         }
     }
 
-    /** Deterministic evidence-driven recommendation with honest rationale (no fabricated evidence). */
+    /** Deterministic evidence-driven recommendation affecting task, tempo, mode, and rationale (no fabricated evidence). */
     fun recommendTodayActivity(
         goal: LearnerGoal,
         totalMinutes: Int,
@@ -410,7 +427,9 @@ object TodayPracticePlanner {
         recentAccuracyPercent: Int?,
     ): TodayRecommendation {
         val preferredTaskId = when {
+            recentAccuracyPercent != null && recentAccuracyPercent < 65 -> "starter_02_em_downbeats"
             completedLessonsCount == 0 && totalMinutes <= 5 -> "starter_01_open_pulse"
+            dueReviewCount >= 5 && totalMinutes >= 10 -> "starter_03_em_am_switch"
             goal == LearnerGoal.FINGERSTYLE_SOLO -> if (completedLessonsCount >= 4) "starter_06_full_study" else "starter_05_compound_six_eight"
             goal == LearnerGoal.ELECTRIC_LEAD -> "starter_04_call_response"
             goal == LearnerGoal.PLAY_WITH_OTHERS -> "starter_05_compound_six_eight"
@@ -421,27 +440,42 @@ object TodayPracticePlanner {
             else -> "starter_02_em_downbeats"
         }
         val task = starterTasks.first { it.id == preferredTaskId }
+        val suggestedBpm = when {
+            recentAccuracyPercent != null && recentAccuracyPercent < 70 -> task.minBpm
+            recentAccuracyPercent != null && recentAccuracyPercent >= 90 -> (task.defaultBpm + 4).coerceAtMost(task.maxBpm)
+            else -> task.defaultBpm
+        }
+        val suggestedMode = when {
+            completedLessonsCount == 0 -> StarterTaskMode.FREE_EXPLORE
+            recentAccuracyPercent != null && recentAccuracyPercent < 75 -> StarterTaskMode.GUIDED_CHALLENGE
+            recentAccuracyPercent != null && recentAccuracyPercent >= 90 && completedLessonsCount >= 4 -> StarterTaskMode.PERFORMANCE
+            else -> task.mode
+        }
         val rationale = when {
+            recentAccuracyPercent != null && recentAccuracyPercent < 65 ->
+                "Recent assessed accuracy is $recentAccuracyPercent%. Stepping to '${task.title}' at $suggestedBpm BPM builds calm, accurate control first."
             dueReviewCount > 0 ->
-                "You have $dueReviewCount pitch(es) due in spaced review. Pair a quick recall check with '${task.title}' to turn fretboard memory into real music."
-            recentAccuracyPercent != null && recentAccuracyPercent < 70 ->
-                "Recent practice accuracy is $recentAccuracyPercent%. Keeping today focused on '${task.title}' at a relaxed tempo builds clean consistency first."
+                "You have $dueReviewCount pitch(es) due in spaced review. Pair recall with '${task.title}' ($suggestedBpm BPM) to transfer notes into music."
             completedLessonsCount == 0 ->
                 "Great first win: '${task.title}' gets real sound under your fingers in under a minute with zero microphone setup."
+            recentAccuracyPercent != null && recentAccuracyPercent >= 90 ->
+                "Strong recent accuracy ($recentAccuracyPercent%). Try '${task.title}' at $suggestedBpm BPM in ${suggestedMode.label} mode."
             else ->
                 "Matched to your ${goal.label} goal (${totalMinutes} min). Focus: ${task.focusHint}"
         }
         val evidence = buildList {
             if (dueReviewCount > 0) add("$dueReviewCount due review")
             if (completedLessonsCount > 0) add("$completedLessonsCount lessons completed")
-            if (recentAccuracyPercent != null) add("recent $recentAccuracyPercent%")
-        }.joinToString(" · ").ifBlank { "New-learner baseline (no prior accuracy recorded)" }
+            if (recentAccuracyPercent != null) add("recent assessed $recentAccuracyPercent%")
+        }.joinToString(" · ").ifBlank { "New-learner baseline (no prior assessment recorded)" }
 
         return TodayRecommendation(
             taskId = task.id,
             headline = task.title,
             rationale = rationale,
             evidenceBasis = evidence,
+            suggestedBpm = suggestedBpm,
+            suggestedMode = suggestedMode,
         )
     }
 
@@ -463,6 +497,7 @@ object TodayPracticePlanner {
                         prescription = "Verify open strings (no mic required using reference tones), then strum loose quarter notes.",
                         minutes = mins,
                         targetReps = 2,
+                        taskKey = "warm_up:standard_pulse",
                     )
                 )
             }
@@ -480,6 +515,7 @@ object TodayPracticePlanner {
                         prescription = reviewCopy,
                         minutes = mins,
                         targetReps = 3,
+                        taskKey = if (dueReviewCount > 0) "review:due_pitches" else "review:interleaved",
                     )
                 )
             }
@@ -494,18 +530,20 @@ object TodayPracticePlanner {
                         prescription = lessonCopy,
                         minutes = mins,
                         targetReps = 2,
+                        taskKey = "ear_reading:${nextLessonTitle ?: "interval_check"}",
                     )
                 )
             }
             allocation[PracticePhase.APPLICATION_PLAY]?.takeIf { it > 0 }?.let { mins ->
                 add(
                     TodayPlanStep(
-                        id = "step_apply_play",
+                        id = "step_apply_play_${starterTask.id}",
                         phase = PracticePhase.APPLICATION_PLAY,
                         title = "Play: ${starterTask.title}",
                         prescription = "${starterTask.focusHint} Goal focus: ${goal.label}.",
                         minutes = mins,
                         targetReps = 2,
+                        taskKey = "play:${starterTask.id}",
                     )
                 )
             }
@@ -518,29 +556,44 @@ object TodayPracticePlanner {
                         prescription = "Jot one thing that felt easier and optionally flag tomorrow's retention check.",
                         minutes = mins,
                         targetReps = 1,
+                        taskKey = "reflection:session_note",
                     )
                 )
             }
         }
     }
 
-    /** Preserves completed, skipped, and relative ordering when editing a plan (never silently discards progress). */
+    /**
+     * Historically faithful reconciliation:
+     * - Completed or skipped steps ALWAYS retain their original identity, prescription, minutes, and evidence.
+     * - Completion status is NEVER transferred to a different activity merely sharing the same phase.
+     * - Only unstarted matching steps (same taskKey) update their proposed prescription/duration.
+     * - Reordering of existing steps is preserved; genuinely new proposed tasks are appended as fresh unstarted steps.
+     */
     fun reconcilePlanSteps(
         existing: List<TodayPlanStep>,
         proposed: List<TodayPlanStep>,
     ): List<TodayPlanStep> {
         if (existing.isEmpty()) return proposed
-        val proposedById = proposed.associateBy { it.id }
-        val kept = existing.mapNotNull { old ->
-            val updated = proposedById[old.id]
-            when {
-                updated != null -> updated.copy(completed = old.completed, skipped = old.skipped)
-                old.completed || old.skipped -> old
-                else -> null
+        val proposedByTaskKey = proposed.associateBy { it.taskKey }
+        val kept = mutableListOf<TodayPlanStep>()
+        val satisfiedTaskKeys = mutableSetOf<String>()
+
+        for (old in existing) {
+            if (old.completed || old.skipped) {
+                // Historical record is immutable — never rewrite title, prescription, minutes, or taskKey.
+                kept += old
+                satisfiedTaskKeys += old.taskKey
+            } else {
+                val matching = proposedByTaskKey[old.taskKey]
+                if (matching != null) {
+                    kept += matching.copy(id = old.id, completed = false, skipped = false)
+                    satisfiedTaskKeys += old.taskKey
+                }
             }
         }
-        val keptIds = kept.mapTo(mutableSetOf()) { it.id }
-        val added = proposed.filter { it.id !in keptIds }
+
+        val added = proposed.filter { it.taskKey !in satisfiedTaskKeys }
         return kept + added
     }
 

@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        viewModel.stopPlayback()
+        viewModel.onHostStop()
         super.onStop()
     }
 

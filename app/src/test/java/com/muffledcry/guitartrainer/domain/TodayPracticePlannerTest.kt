@@ -123,7 +123,7 @@ class TodayPracticePlannerTest {
             recentAccuracyPercent = null,
         )
         assertEquals("starter_01_open_pulse", newUser.taskId)
-        assertTrue(newUser.evidenceBasis.contains("no prior accuracy"))
+        assertTrue(newUser.evidenceBasis.contains("no prior assessment"))
 
         val withDue = TodayPracticePlanner.recommendTodayActivity(
             goal = LearnerGoal.SONGS_AND_STRUM,

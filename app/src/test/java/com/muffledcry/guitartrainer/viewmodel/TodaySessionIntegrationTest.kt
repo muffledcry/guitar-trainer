@@ -1,0 +1,222 @@
+package com.muffledcry.guitartrainer.viewmodel
+
+import com.muffledcry.guitartrainer.audio.NoOpGuitarAudioPlayer
+import com.muffledcry.guitartrainer.data.InMemoryGuitarTrainerRepository
+import com.muffledcry.guitartrainer.data.TodaySessionEntity
+import com.muffledcry.guitartrainer.domain.LearnerGoal
+import com.muffledcry.guitartrainer.domain.RhythmClock
+import com.muffledcry.guitartrainer.domain.SessionStatus
+import com.muffledcry.guitartrainer.domain.StarterPlaybackMix
+import com.muffledcry.guitartrainer.domain.StarterTaskMode
+import com.muffledcry.guitartrainer.domain.TodayPracticePlanner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import kotlin.random.Random
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TodaySessionIntegrationTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun taskReplacement_neverTransfersCompletedStatusToDifferentExercise() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(1))
+        runCurrent()
+
+        val originalPlayStep = vm.uiState.value.todayPlanSteps.first { it.taskKey.startsWith("play:") }
+        assertEquals("play:starter_01_open_pulse", originalPlayStep.taskKey)
+        vm.toggleTodayStepCompleted(originalPlayStep.id)
+        val completedRecord = vm.uiState.value.todayPlanSteps.first { it.id == originalPlayStep.id }
+        assertTrue(completedRecord.completed)
+        assertNotNull(completedRecord.completedAtEpochMs)
+
+        // Switching to a materially different starter task MUST keep the old completed step immutable
+        // and add the new task as a fresh unstarted step.
+        vm.selectStarterPlayTask("starter_03_em_am_switch")
+        val steps = vm.uiState.value.todayPlanSteps
+        val keptOld = steps.first { it.taskKey == "play:starter_01_open_pulse" }
+        val newPlay = steps.first { it.taskKey == "play:starter_03_em_am_switch" }
+        assertTrue(keptOld.completed)
+        assertEquals(completedRecord.title, keptOld.title)
+        assertEquals(completedRecord.minutes, keptOld.minutes)
+        assertFalse("Replacement exercise must start uncompleted", newPlay.completed)
+        assertNull(newPlay.completedAtEpochMs)
+    }
+
+    @Test
+    fun sessionTiming_lifecycleTransitions_idempotentCompletion_andEvidenceSeparation() = runTest {
+        var fakeNowNanos = 10_000_000_000L
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm = GuitarTrainerViewModel(
+            repository = repo,
+            audioPlayer = NoOpGuitarAudioPlayer(),
+            random = Random(2),
+            rhythmClock = RhythmClock { fakeNowNanos },
+        )
+        runCurrent()
+
+        // Start session and advance clock 12s while active (without playing audio).
+        vm.startTodaySession()
+        assertEquals(SessionStatus.ACTIVE, vm.uiState.value.todaySessionStatus)
+        fakeNowNanos += 12_000_000_000L
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(12, vm.uiState.value.todayElapsedSeconds)
+
+        // Pause; 60s passing while paused MUST NOT count toward elapsed session time.
+        vm.pauseTodaySession()
+        assertEquals(SessionStatus.PAUSED, vm.uiState.value.todaySessionStatus)
+        fakeNowNanos += 60_000_000_000L
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertEquals(12, vm.uiState.value.todayElapsedSeconds)
+
+        // Complete twice -> idempotent, exactly 1 log entry with scorePercent == 0 (no fake musical accuracy).
+        vm.completeTodaySession()
+        vm.completeTodaySession()
+        runCurrent()
+        assertEquals(SessionStatus.COMPLETED, vm.uiState.value.todaySessionStatus)
+        val logs = repo.observePracticeLogs().first()
+        assertEquals(1, logs.count { it.mode == "Today Session" })
+        assertEquals(0, logs.first { it.mode == "Today Session" }.scorePercent)
+
+        // Cannot reopen a completed session.
+        vm.startTodaySession()
+        assertEquals(SessionStatus.COMPLETED, vm.uiState.value.todaySessionStatus)
+
+        // Today Session completion log MUST NOT contaminate recentPracticeAccuracy!
+        assertNull(vm.uiState.value.recentPracticeAccuracy)
+
+        // Real assessed log DOES feed recentPracticeAccuracy and changes recommendation.
+        repo.recordPracticeLog("Fretboard Mastery", "Standard 0-5", scorePercent = 55, nowMs = 9999L)
+        runCurrent()
+        assertEquals(55, vm.uiState.value.recentPracticeAccuracy)
+        assertEquals("starter_02_em_downbeats", vm.uiState.value.todayRecommendation.taskId)
+    }
+
+    @Test
+    fun persistence_restoresFullStarterConfigWithoutAutoPlayAndHandlesMalformedState() = runTest {
+        val repo = InMemoryGuitarTrainerRepository()
+        val vm1 = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(3))
+        runCurrent()
+
+        vm1.selectTodayGoal(LearnerGoal.FINGERSTYLE_SOLO)
+        vm1.selectStarterPlayTask("starter_05_compound_six_eight")
+        vm1.updateStarterPlayBpm(84)
+        vm1.selectStarterPlayMode(StarterTaskMode.PERFORMANCE)
+        vm1.updateStarterMix { it.copy(backingEnabled = false, loopEnabled = false) }
+        vm1.updateTodayReflection("Felt the 3+3 sway cleanly.")
+        vm1.startTodaySession()
+        runCurrent()
+        // Stop vm1's periodic timer before creating vm2 so testScheduler does not loop indefinitely.
+        vm1.pauseTodaySession()
+        runCurrent()
+
+        // Recreate fresh ViewModel against same repository (simulating process death).
+        val vm2 = GuitarTrainerViewModel(repo, NoOpGuitarAudioPlayer(), Random(4))
+        runCurrent()
+        val restored = vm2.uiState.value
+        assertEquals(SessionStatus.PAUSED, restored.todaySessionStatus)
+        assertFalse("Must never auto-start audio on recovery", restored.isPlayingStarterTask)
+        assertTrue(restored.todayRestoredNotice)
+        assertEquals("starter_05_compound_six_eight", restored.todaySelectedStarterTaskId)
+        assertEquals(84, restored.starterPlayBpm)
+        assertEquals(StarterTaskMode.PERFORMANCE, restored.starterPlayMode)
+        assertFalse(restored.starterMix.backingEnabled)
+        assertFalse(restored.starterMix.loopEnabled)
+        assertEquals("Felt the 3+3 sway cleanly.", restored.todayReflectionNote)
+
+        // Discard clears persisted session cleanly.
+        vm2.discardTodaySession()
+        runCurrent()
+        assertNull(repo.observeTodaySession().first())
+        assertEquals(SessionStatus.PROPOSED, vm2.uiState.value.todaySessionStatus)
+
+        // Malformed persisted payload surfaces an error instead of crashing.
+        val badRepo = InMemoryGuitarTrainerRepository()
+        badRepo.saveTodaySession(
+            TodaySessionEntity(
+                sessionId = "corrupt",
+                status = "ACTIVE",
+                goal = "SONGS_AND_STRUM",
+                totalMinutes = 15,
+                selectedStarterTaskId = "starter_01_open_pulse",
+                stepsJson = "{not-valid-json",
+                deliberateSessionJson = "{broken",
+                elapsedSeconds = 0,
+                reflectionNote = "",
+                updatedAtEpochMs = 1L,
+            )
+        )
+        val vm3 = GuitarTrainerViewModel(badRepo, NoOpGuitarAudioPlayer(), Random(5))
+        runCurrent()
+        assertNotNull(vm3.uiState.value.todayPersistenceError)
+    }
+
+    @Test
+    fun playableStarterTask_schedulesCountInEventsRespectsMixAndStopsCleanly() = runTest {
+        var fakeNowNanos = 1_000_000_000L
+        val recorder = NoOpGuitarAudioPlayer()
+        val vm = GuitarTrainerViewModel(
+            repository = InMemoryGuitarTrainerRepository(),
+            audioPlayer = recorder,
+            random = Random(6),
+            rhythmClock = RhythmClock { fakeNowNanos },
+        )
+        runCurrent()
+
+        vm.selectStarterPlayTask("starter_01_open_pulse") // 4/4, 4-beat count-in, 64 BPM
+        vm.updateStarterMix { StarterPlaybackMix(backingEnabled = true, guideEnabled = true, clickEnabled = true, loopEnabled = false) }
+        vm.toggleStarterTaskPlayback()
+        runCurrent()
+
+        assertTrue(vm.uiState.value.isPlayingStarterTask)
+        // First count-in click fired immediately with accent = true
+        assertTrue(recorder.playedClicks.isNotEmpty())
+        assertEquals(true to true, recorder.playedClicks.first())
+
+        // Advance past 4-beat count-in at 64 BPM (~937 ms/beat -> 4 beats ~3750 ms)
+        repeat(5) {
+            fakeNowNanos += 940_000_000L
+            advanceTimeBy(940L)
+            runCurrent()
+        }
+        assertEquals(0, vm.uiState.value.starterCountInRemaining)
+        assertTrue("Expected timed backing/guide pitches to fire", recorder.playedTimedPitches.isNotEmpty())
+
+        val clicksBeforeStop = recorder.playedClicks.size
+        vm.stopPlayback()
+        vm.pauseTodaySession()
+        assertFalse(vm.uiState.value.isPlayingStarterTask)
+        fakeNowNanos += 3_000_000_000L
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertEquals("No audio events after stop", clicksBeforeStop, recorder.playedClicks.size)
+    }
+}

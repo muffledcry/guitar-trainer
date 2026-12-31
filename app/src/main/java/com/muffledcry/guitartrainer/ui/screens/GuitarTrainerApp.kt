@@ -199,9 +199,10 @@ fun GuitarTrainerApp(
             }
     ) {
         val widthDp = maxWidth
+        val heightDp = maxHeight
         val isCompact = widthDp < 600.dp
-        val isExpandedStudio = widthDp >= 840.dp
-        val isExtraWide = widthDp >= 1360.dp
+        val isExpandedStudio = widthDp >= 840.dp && heightDp >= 480.dp
+        val isExtraWide = widthDp >= 1360.dp && heightDp >= 520.dp
         val isTabletop = foldingFeature?.state == FoldingFeature.State.HALF_OPENED &&
             foldingFeature.orientation == FoldingFeature.Orientation.HORIZONTAL
 
