@@ -39,9 +39,11 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.muffledcry.guitartrainer.domain.LearnerGoal
+import com.muffledcry.guitartrainer.domain.LearningCycleStage
 import com.muffledcry.guitartrainer.domain.PersonalSongCard
 import com.muffledcry.guitartrainer.domain.PracticeReminderScheduler
 import com.muffledcry.guitartrainer.domain.SessionStatus
+import com.muffledcry.guitartrainer.domain.SkillGraph
 import com.muffledcry.guitartrainer.domain.StarterTaskMode
 import com.muffledcry.guitartrainer.domain.TodayPracticePlanner
 import com.muffledcry.guitartrainer.reminders.PracticeReminderPlatform
@@ -544,6 +546,14 @@ fun TodayScreen(
                 }
             }
 
+            OptionalPlacementAndProgressCard(
+                completedLessonsCount = state.completedLessonsCount,
+                totalLessonsCount = com.muffledcry.guitartrainer.domain.LessonCatalog.allLessons.size,
+                currentGoal = state.todayGoal,
+                currentStage = state.todayLearningCycleStage,
+                onLaunchTransfer = viewModel::launchTransferTask,
+                onApplyPlacement = { probes -> viewModel.applySkillPlacement(probes) },
+            )
             OptionalReminderCard()
         }
     }
@@ -707,6 +717,114 @@ private fun OptionalReminderCard() {
                             modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OptionalPlacementAndProgressCard(
+    completedLessonsCount: Int,
+    totalLessonsCount: Int,
+    currentGoal: LearnerGoal,
+    currentStage: LearningCycleStage,
+    onLaunchTransfer: () -> Unit,
+    onApplyPlacement: (Map<String, Boolean>) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var tuneFamiliar by rememberSaveable { mutableStateOf(false) }
+    var chordsFamiliar by rememberSaveable { mutableStateOf(false) }
+    var readFamiliar by rememberSaveable { mutableStateOf(false) }
+    var rhythmFamiliar by rememberSaveable { mutableStateOf(false) }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(StudioSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Skill path & placement (optional)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "$completedLessonsCount/$totalLessonsCount lessons · ${SkillGraph.nodes.size} competencies · Step: ${currentStage.label}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(if (expanded) "Hide" else "Open")
+                }
+            }
+            if (expanded) {
+                Text(
+                    text = "Self-report items guide your starting suggestion only (${currentGoal.label}) — they never record demonstrated mastery.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                ) {
+                    FilterChip(
+                        selected = tuneFamiliar,
+                        onClick = { tuneFamiliar = !tuneFamiliar },
+                        label = { Text("Tune & open strings") },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    )
+                    FilterChip(
+                        selected = chordsFamiliar,
+                        onClick = { chordsFamiliar = !chordsFamiliar },
+                        label = { Text("Open chords") },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    )
+                    FilterChip(
+                        selected = readFamiliar,
+                        onClick = { readFamiliar = !readFamiliar },
+                        label = { Text("Basic staff reading") },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    )
+                    FilterChip(
+                        selected = rhythmFamiliar,
+                        onClick = { rhythmFamiliar = !rhythmFamiliar },
+                        label = { Text("Steady pulse & 6/8") },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(StudioSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(StudioSpacing.xs),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            onApplyPlacement(
+                                mapOf(
+                                    "INST.TUNE" to tuneFamiliar,
+                                    "HARM.CHORD.OPEN" to chordsFamiliar,
+                                    "READ.POS1" to readFamiliar,
+                                    "TIME.PULSE" to rhythmFamiliar,
+                                )
+                            )
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Update starting point") }
+                    OutlinedButton(
+                        onClick = onLaunchTransfer,
+                        modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Try transfer task") }
                 }
             }
         }

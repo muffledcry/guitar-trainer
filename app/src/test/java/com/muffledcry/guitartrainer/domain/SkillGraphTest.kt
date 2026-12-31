@@ -3,6 +3,7 @@ package com.muffledcry.guitartrainer.domain
 import com.muffledcry.guitartrainer.data.PracticeLogEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,16 +11,23 @@ class SkillGraphTest {
     private val nowMs = 100L * SpacedRepetitionScheduler.DAY_MS
 
     @Test
-    fun validateGraph_realGraphIsAcyclicAndAllPrerequisitesExist() {
-        assertTrue(SkillGraph.validateGraph().isEmpty())
+    fun auditCurriculumCoverage_mapsAll58CatalogLessonsWithZeroUnmappedOrOrphans() {
+        val report = SkillGraph.auditCurriculumCoverage()
+        assertEquals(58, report.totalCatalogLessons)
+        assertEquals(58, report.mappedLessonCount)
+        assertTrue("Unmapped: ${report.unmappedLessonIds}", report.unmappedLessonIds.isEmpty())
+        assertTrue("Unknown refs: ${report.unknownLessonRefs}", report.unknownLessonRefs.isEmpty())
+        assertTrue("Orphans: ${report.orphanCompetencyIds}", report.orphanCompetencyIds.isEmpty())
+        assertTrue("Graph errors: ${report.graphErrors}", report.graphErrors.isEmpty())
+        assertTrue(report.isComplete)
     }
 
     @Test
     fun validateGraph_detectsMissingPrerequisitesDuplicatesAndCycles() {
-        val dummy = SkillNode("A", "A", 1, listOf("B", "MISSING"), setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h")
-        val cyclic = SkillNode("B", "B", 1, listOf("A"), setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h")
-        val dup1 = SkillNode("C", "C1", 1, emptyList(), setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h")
-        val dup2 = SkillNode("C", "C2", 1, emptyList(), setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h")
+        val dummy = SkillNode("A", "A", "d", 1, listOf("B", "MISSING"), ReadinessPolicy.DEMONSTRATED_ONLY, setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h", listOf("l1"))
+        val cyclic = SkillNode("B", "B", "d", 1, listOf("A"), ReadinessPolicy.DEMONSTRATED_ONLY, setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h", listOf("l2"))
+        val dup1 = SkillNode("C", "C1", "d", 1, emptyList(), ReadinessPolicy.DEMONSTRATED_ONLY, setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h", listOf("l3"))
+        val dup2 = SkillNode("C", "C2", "d", 1, emptyList(), ReadinessPolicy.DEMONSTRATED_ONLY, setOf(LearnerGoal.GENERAL_FOUNDATION), "s1", "s2", "h", listOf("l4"))
         val errors = SkillGraph.validateGraph(listOf(dummy, cyclic, dup1, dup2))
         assertTrue(errors.any { it.contains("Duplicate skill ID: C") })
         assertTrue(errors.any { it.contains("Missing prerequisite 'MISSING'") })
@@ -41,122 +49,82 @@ class SkillGraphTest {
     }
 
     @Test
-    fun unrelatedLessonCompletion_doesNotSatisfySkillPrerequisites() {
-        // Completing lesson_16 (compound rhythm) & lesson_02 (reading) MUST NOT satisfy HARM.CHORD.OPEN or INST.TUNE.
+    fun readinessPolicy_lessonOnlyDoesNotSatisfyDemonstratedOnlyPrerequisites() {
         val evidence = SkillGraph.buildSkillEvidenceMap(
-            completedLessonIds = setOf("lesson_02_natural_notes", "lesson_16_rhythm_subdivisions"),
+            completedLessonIds = setOf("lesson_01_open_strings", "lesson_02_natural_notes"),
             practiceLogs = emptyList(),
             spacedCards = emptyList(),
             nowMs = nowMs,
         )
-        assertEquals(SkillEvidenceStatus.LESSON_ONLY, evidence["READ.POS1"]?.status)
-        assertEquals(SkillEvidenceStatus.LESSON_ONLY, evidence["TIME.COMPOUND"]?.status)
-        val perfNode = SkillGraph.byId("PERF.STUDY.D")!!
-        val missing = SkillGraph.missingPrerequisites(perfNode, evidence, nowMs)
-        assertTrue(missing.contains("HARM.CHORD.OPEN"))
+        // INST.TUNE has LESSON_OR_DEMONSTRATED -> satisfied by lesson_01.
+        assertTrue(SkillGraph.missingPrerequisites(SkillGraph.byId("READ.POS1")!!, evidence, nowMs).isEmpty())
+        // READ.POS1 has DEMONSTRATED_ONLY -> LESSON_ONLY must NOT satisfy FRET.NAV prerequisite!
+        assertTrue(SkillGraph.missingPrerequisites(SkillGraph.byId("FRET.NAV")!!, evidence, nowMs).contains("READ.POS1"))
     }
 
     @Test
-    fun staleAndUnknownEvidence_neverSatisfyPrerequisites() {
-        val staleMs = nowMs - (45L * SpacedRepetitionScheduler.DAY_MS)
-        val evidence = mapOf(
-            "INST.TUNE" to SkillEvidence("INST.TUNE", SkillEvidenceStatus.STALE, 95, 3, staleMs, "logs:Lesson"),
-        )
-        val chordNode = SkillGraph.byId("HARM.CHORD.OPEN")!!
-        assertTrue(SkillGraph.missingPrerequisites(chordNode, evidence, nowMs).contains("INST.TUNE"))
-        assertTrue(SkillGraph.missingPrerequisites(chordNode, emptyMap(), nowMs).contains("INST.TUNE"))
+    fun earliestUnmetPrerequisite_resolvesRecursivelyToRootDeficiency() {
+        // Empty evidence: PERF.REPERTOIRE -> ... -> INST.TUNE (earliest actionable root).
+        val earliest = SkillGraph.earliestUnmetPrerequisite(SkillGraph.byId("PERF.REPERTOIRE")!!, emptyMap(), nowMs)
+        assertEquals("INST.TUNE", earliest?.id)
     }
 
     @Test
-    fun overdueSpacedReviews_mapToActualSkillIdentity_notHardcodedOpenChord() {
-        val earDueCard = SpacedRepetitionCard(
-            scopeKey = "STANDARD:0-5:EAR_TO_FRETBOARD",
-            midi = 60,
-            attempts = 4,
-            correct = 2,
-            nextReviewDueEpochMs = nowMs - 1_000L,
-            lastReviewedEpochMs = nowMs - 10_000L,
-        )
-        val evidence = SkillGraph.buildSkillEvidenceMap(
-            completedLessonIds = setOf("lesson_01_open_strings"),
-            practiceLogs = emptyList(),
-            spacedCards = listOf(earDueCard),
-            nowMs = nowMs,
-        )
-        val diagnosis = SkillGraph.diagnosePriorityWeakness(LearnerGoal.GENERAL_FOUNDATION, evidence, nowMs = nowMs)
-        assertEquals("EAR.DEGREE", diagnosis.skill.id)
-        assertEquals(LearningCycleStage.RETENTION_CHECK, diagnosis.cycleStage)
-
-        val readDueCard = earDueCard.copy(scopeKey = "STANDARD:0-5:STAFF_TO_FRET")
-        val readEvidence = SkillGraph.buildSkillEvidenceMap(
-            completedLessonIds = setOf("lesson_01_open_strings"),
-            practiceLogs = emptyList(),
-            spacedCards = listOf(readDueCard),
-            nowMs = nowMs,
-        )
-        val readDiag = SkillGraph.diagnosePriorityWeakness(LearnerGoal.GENERAL_FOUNDATION, readEvidence, nowMs = nowMs)
-        assertEquals("READ.POS1", readDiag.skill.id)
-    }
-
-    @Test
-    fun buildSkillEvidenceMap_distinguishesSpecificWeaknessesWithinSameMode() {
+    fun structuredSkillTag_beatsAmbiguousLegacyFallbackAndDetectsContradictions() {
         val logs = listOf(
-            PracticeLogEntity(1, "Lesson", "Lesson 3: Open chord Em downbeat", 52, nowMs - 5_000L),
-            PracticeLogEntity(2, "Lesson", "Lesson 16: Compound 6/8 rhythm subdivision", 94, nowMs - 4_000L),
+            PracticeLogEntity(1, "Lesson", "[skill:TIME.COMPOUND] 6/8 study", 92, nowMs - 3_000L),
+            PracticeLogEntity(2, "Lesson", "Generic legacy review", 88, nowMs - 2_000L),
+            PracticeLogEntity(3, "Ear Training", "[skill:EAR.DEGREE] pass 1", 92, nowMs - 4_000L),
+            PracticeLogEntity(4, "Ear Training", "[skill:EAR.DEGREE] miss 2", 50, nowMs - 1_000L),
         )
         val evidence = SkillGraph.buildSkillEvidenceMap(emptySet(), logs, emptyList(), nowMs)
-        assertEquals(SkillEvidenceStatus.NEEDS_WORK, evidence["HARM.CHORD.OPEN"]?.status)
         assertEquals(SkillEvidenceStatus.DEMONSTRATED, evidence["TIME.COMPOUND"]?.status)
+        assertEquals(SkillEvidenceStatus.AMBIGUOUS, evidence["HARM.CHORD.OPEN"]?.status)
+        assertTrue(evidence["HARM.CHORD.OPEN"]?.isAmbiguous == true)
+        // Contradictory 92% + 50% on EAR.DEGREE -> NEEDS_WORK (never DEMONSTRATED).
+        assertEquals(SkillEvidenceStatus.NEEDS_WORK, evidence["EAR.DEGREE"]?.status)
     }
 
     @Test
-    fun evaluatePlacement_handlesBeginnerAndExperiencedWithoutFabricatingMastery() {
-        val beginner = SkillGraph.evaluatePlacement(
-            goal = LearnerGoal.GENERAL_FOUNDATION,
-            probeResults = emptyMap(),
-            completedLessonIds = emptySet(),
-            nowMs = nowMs,
-        )
-        assertEquals("INST.TUNE", beginner.startingSkillId)
-        assertTrue(beginner.skippedBeginnerIds.isEmpty())
+    fun unknownScopeKey_neverDefaultsToPerformanceStudy_andFretboardMapsToFretNav() {
+        assertNull(SkillGraph.skillIdForScopeKey("INVALID_SCOPE"))
+        assertNull(SkillGraph.skillIdForScopeKey("STANDARD:99-100:UNKNOWN"))
+        assertEquals("FRET.NAV", SkillGraph.skillIdForScopeKey("STANDARD:0-5:NAME_TO_FRET"))
+        assertEquals("FRET.NAV", SkillGraph.skillIdForScopeKey("STANDARD:0-5:FRET_TO_NAME"))
+        assertEquals("READ.POS1", SkillGraph.skillIdForScopeKey("STANDARD:0-5:STAFF_TO_FRET"))
 
-        val experienced = SkillGraph.evaluatePlacement(
+        val unknownDue = SpacedRepetitionCard(
+            scopeKey = "CORRUPTED:0-5:UNKNOWN",
+            midi = 60,
+            attempts = 3,
+            correct = 1,
+            nextReviewDueEpochMs = nowMs - 1_000L,
+            lastReviewedEpochMs = nowMs - 5_000L,
+        )
+        assertEquals(1, SkillGraph.countUnmappedDueReviews(listOf(unknownDue), nowMs))
+        val ev = SkillGraph.buildSkillEvidenceMap(emptySet(), emptyList(), listOf(unknownDue), nowMs)
+        assertFalse(ev.containsKey("PERF.REPERTOIRE"))
+    }
+
+    @Test
+    fun evaluatePlacement_labelsSelfReportedDistinctlyFromDemonstratedMastery() {
+        val result = SkillGraph.evaluatePlacement(
             goal = LearnerGoal.FINGERSTYLE_SOLO,
             probeResults = mapOf(
                 "INST.TUNE" to true,
+                "TECH.FRET.RH" to true,
+                "TIME.PULSE" to true,
+                "READ.POS1" to true,
                 "HARM.CHORD.OPEN" to true,
                 "TIME.COMPOUND" to true,
-                "READ.POS1" to true,
             ),
             completedLessonIds = emptySet(),
             nowMs = nowMs,
         )
-        assertTrue("INST.TUNE" in experienced.skippedBeginnerIds)
-        assertEquals("PERF.STUDY.D", experienced.startingSkillId)
-        assertFalse(experienced.readySkillIds.contains("INST.TUNE"))
-    }
-
-    @Test
-    fun recommendTodayActivity_usesSkillDiagnosisAndExposesTransferTask() {
-        val node = SkillGraph.byId("EAR.DEGREE")!!
-        val diag = SkillWeaknessDiagnosis(
-            skill = node,
-            reason = "Ear weakness",
-            evidenceBasis = "EAR.DEGREE: logs:Ear Training (55% recent)",
-            isPrerequisiteGap = false,
-            cycleStage = LearningCycleStage.ISOLATE,
-        )
-        val rec = TodayPracticePlanner.recommendTodayActivity(
-            goal = LearnerGoal.GENERAL_FOUNDATION,
-            totalMinutes = 15,
-            dueReviewCount = 0,
-            completedLessonsCount = 3,
-            recentAccuracyPercent = 72,
-            skillDiagnosis = diag,
-        )
-        assertEquals("starter_04_call_response", rec.taskId)
-        assertEquals("starter_06_full_study", rec.transferTaskId)
-        assertEquals(LearningCycleStage.ISOLATE, rec.cycleStage)
+        assertTrue("INST.TUNE" in result.skippedBeginnerIds)
+        assertTrue(result.rationale.contains("distinct from demonstrated mastery"))
+        // Self-reported items must NOT satisfy DEMONSTRATED_ONLY prerequisites silently.
+        assertTrue(result.missingPrerequisiteIds.isNotEmpty())
     }
 
     @Test

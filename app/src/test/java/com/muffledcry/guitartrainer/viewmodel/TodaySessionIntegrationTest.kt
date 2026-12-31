@@ -555,12 +555,14 @@ class TodaySessionIntegrationTest {
         val placement = vm.applySkillPlacement(
             mapOf(
                 "INST.TUNE" to true,
+                "TECH.FRET.RH" to true,
+                "TIME.PULSE" to true,
                 "READ.POS1" to true,
                 "HARM.CHORD.OPEN" to true,
                 "TIME.COMPOUND" to true,
             )
         )
-        assertEquals("PERF.STUDY.D", placement.startingSkillId)
+        assertEquals("TECH.FINGERSTYLE", placement.startingSkillId)
         assertEquals("starter_06_full_study", vm.uiState.value.todaySelectedStarterTaskId)
         // Placement must NOT fabricate practice logs or lesson completions.
         assertEquals(0, repo.observePracticeLogs().first().size)

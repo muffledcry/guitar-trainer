@@ -505,6 +505,7 @@ data class GuitarTrainerUiState(
             goal = todayGoal,
             evidenceBySkill = skillEvidenceBySkill,
             tuning = tuning,
+            unmappedDueCount = SkillGraph.countUnmappedDueReviews(spacedRepetitionCards),
         )
 
     val todayRecommendation: TodayRecommendation
