@@ -9,7 +9,7 @@ Concise repository context and workflow guardrails for AI coding agents.
 - **Current Version**: `1.3.0` (`versionCode = 4`)
 - **Platform**: Android / ChromeOS / Googlebook (Kotlin `2.1.20`, Jetpack Compose Material 3, Room `2.7.1`, AGP `8.8.2`, Gradle `8.11.1`)
 - **SDK**: `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35`
-- **Room Schema**: `version = 2` (`GuitarTrainerDatabase`) with non-destructive `MIGRATION_1_2` (`spaced_repetition` table added) — preserve user data; never change schema destructively.
+- **Room Schema**: `version = 3` (`GuitarTrainerDatabase`) with non-destructive `MIGRATION_1_2` (`spaced_repetition`) and `MIGRATION_2_3` (`today_session`, `personal_song_card`) — preserve user data; never change schema destructively.
 
 ## Repository Layout
 

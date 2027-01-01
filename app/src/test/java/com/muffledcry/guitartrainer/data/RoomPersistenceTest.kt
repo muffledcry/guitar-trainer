@@ -35,6 +35,8 @@ class RoomPersistenceTest {
             db.practiceLogDao(),
             db.spacedRepetitionDao(),
             database = db,
+            todaySessionDao = db.todaySessionDao(),
+            personalSongCardDao = db.personalSongCardDao(),
         )
     }
 
@@ -147,7 +149,7 @@ class RoomPersistenceTest {
         }
 
         val migratedDb = Room.databaseBuilder(context, GuitarTrainerDatabase::class.java, dbName)
-            .addMigrations(GuitarTrainerDatabase.MIGRATION_1_2)
+            .addMigrations(GuitarTrainerDatabase.MIGRATION_1_2, GuitarTrainerDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
@@ -211,5 +213,82 @@ class RoomPersistenceTest {
         assertTrue(threw)
         assertEquals(1, repository.observeLessonProgress().first().size)
         assertEquals(95, repository.observeLessonProgress().first().first().bestScorePercent)
+    }
+
+    @Test
+    fun migration2To3_preservesExistingDataAndCreatesTodayAndSongCardTables() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_test_v2_to_v3.db"
+        val dbFile = context.getDatabasePath(dbName)
+        if (dbFile.exists()) dbFile.delete()
+        dbFile.parentFile?.mkdirs()
+
+        val rawDb = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        try {
+            rawDb.execSQL(
+                "CREATE TABLE IF NOT EXISTS `lesson_progress` (`lessonId` TEXT NOT NULL, `completed` INTEGER NOT NULL, `bestScorePercent` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`lessonId`))"
+            )
+            rawDb.execSQL(
+                "CREATE TABLE IF NOT EXISTS `practice_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mode` TEXT NOT NULL, `summary` TEXT NOT NULL, `scorePercent` INTEGER NOT NULL, `timestampEpochMs` INTEGER NOT NULL)"
+            )
+            rawDb.execSQL(
+                "CREATE TABLE IF NOT EXISTS `spaced_repetition` (`scopeKey` TEXT NOT NULL, `midi` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `correct` INTEGER NOT NULL, `streak` INTEGER NOT NULL, `intervalDays` INTEGER NOT NULL, `easeFactor` REAL NOT NULL, `lastReviewedEpochMs` INTEGER NOT NULL, `nextReviewDueEpochMs` INTEGER NOT NULL, PRIMARY KEY(`scopeKey`, `midi`))"
+            )
+            rawDb.execSQL("INSERT INTO `lesson_progress` VALUES ('lesson_01_open_strings', 1, 95, 1000)")
+            rawDb.execSQL("INSERT INTO `spaced_repetition` VALUES ('STANDARD:0-5:STAFF_TO_FRET', 40, 2, 1, 1, 1, 2.55, 1000, 87400000)")
+            rawDb.version = 2
+        } finally {
+            rawDb.close()
+        }
+
+        val migratedDb = Room.databaseBuilder(context, GuitarTrainerDatabase::class.java, dbName)
+            .addMigrations(GuitarTrainerDatabase.MIGRATION_1_2, GuitarTrainerDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = RoomGuitarTrainerRepository(
+                migratedDb.lessonProgressDao(),
+                migratedDb.practiceLogDao(),
+                migratedDb.spacedRepetitionDao(),
+                database = migratedDb,
+                todaySessionDao = migratedDb.todaySessionDao(),
+                personalSongCardDao = migratedDb.personalSongCardDao(),
+            )
+            assertEquals(95, repo.observeLessonProgress().first().first().bestScorePercent)
+            assertEquals(40, repo.observeSpacedRepetition().first().first().midi)
+
+            repo.saveTodaySession(
+                TodaySessionEntity(
+                    sessionId = "s_123",
+                    status = "ACTIVE",
+                    goal = "SONGS_AND_STRUM",
+                    totalMinutes = 15,
+                    selectedStarterTaskId = "starter_02_em_downbeats",
+                    stepsJson = "[]",
+                    deliberateSessionJson = """{"targetBpm":60}""",
+                    elapsedSeconds = 42,
+                    reflectionNote = "Em ring felt clearer",
+                    updatedAtEpochMs = 5000L,
+                )
+            )
+            val savedSession = repo.observeTodaySession().first()
+            assertEquals("s_123", savedSession!!.sessionId)
+            assertEquals("Em ring felt clearer", savedSession.reflectionNote)
+
+            repo.upsertPersonalSongCard(
+                com.muffledcry.guitartrainer.domain.PersonalSongCard(
+                    id = "card_1",
+                    title = "My Private Sketch",
+                    chordNotes = "Em - G - D",
+                    updatedAtEpochMs = 6000L,
+                )
+            )
+            assertEquals("My Private Sketch", repo.observePersonalSongCards().first().first().title)
+            repo.deletePersonalSongCard("card_1")
+            assertTrue(repo.observePersonalSongCards().first().isEmpty())
+        } finally {
+            migratedDb.close()
+            dbFile.delete()
+        }
     }
 }

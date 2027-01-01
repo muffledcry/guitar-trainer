@@ -33,6 +33,7 @@ enum class TimeSignature(
     ;
 
     val isCompound: Boolean get() = this == SIX_EIGHT
+    val isAsymmetric: Boolean get() = this == FIVE_FOUR || this == SEVEN_EIGHT
     val unitName: String get() = if (denominator == 8) "eighth" else "quarter"
 
     fun groupingFor(sevenEightGrouping: SevenEightGrouping): List<Int> =

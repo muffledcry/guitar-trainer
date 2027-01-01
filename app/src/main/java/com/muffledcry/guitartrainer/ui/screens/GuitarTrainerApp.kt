@@ -199,10 +199,21 @@ fun GuitarTrainerApp(
             }
     ) {
         val widthDp = maxWidth
+        val heightDp = maxHeight
         val isCompact = widthDp < 600.dp
-        val isExtraWide = widthDp >= 1360.dp
+        val isExpandedStudio = widthDp >= 840.dp && heightDp >= 480.dp
+        val isExtraWide = widthDp >= 1360.dp && heightDp >= 520.dp
         val isTabletop = foldingFeature?.state == FoldingFeature.State.HALF_OPENED &&
             foldingFeature.orientation == FoldingFeature.Orientation.HORIZONTAL
+
+        // Fixed 5-item compact primary navigation (no horizontal scrolling or concealed tabs).
+        val compactPrimaryDestinations = listOf(
+            AppDestination.TODAY,
+            AppDestination.EXPLORE,
+            AppDestination.LESSONS,
+            AppDestination.SHEET,
+            AppDestination.DRILL,
+        )
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -213,7 +224,7 @@ fun GuitarTrainerApp(
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
-                        AppDestination.entries.forEach { dest ->
+                        compactPrimaryDestinations.forEach { dest ->
                             NavigationBarItem(
                                 selected = state.destination == dest,
                                 onClick = { viewModel.selectDestination(dest) },
@@ -287,6 +298,7 @@ fun GuitarTrainerApp(
                         onPrint = {
                             val title = "Guitar Trainer · Key of ${state.activeStaffKeySignature.displayName}"
                             val subtitle = when (state.destination) {
+                                AppDestination.TODAY -> "Today Practice Planner"
                                 AppDestination.CHORDS -> "${state.activeChordVoicing.symbol(state.keySignature)} (${state.activeChordVoicing.name})"
                                 AppDestination.EXPLORE -> if (state.workbenchMode == WorkbenchMode.PROGRESSIONS) {
                                     state.resolvedProgression.template.name
@@ -316,12 +328,20 @@ fun GuitarTrainerApp(
                         onExport = onExportProgress,
                         onImport = onImportProgress,
                         onOpenNewWindow = onOpenNewWindow,
+                        onToggleHighContrast = viewModel::toggleHighContrast,
+                        onNavigateChords = { viewModel.selectDestination(AppDestination.CHORDS) },
+                        onNavigateTuner = { viewModel.selectDestination(AppDestination.TUNER) },
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (state.destination) {
+                            AppDestination.TODAY -> TodayScreen(
+                                state = state,
+                                viewModel = viewModel,
+                                isExpanded = isExpandedStudio,
+                            )
                             AppDestination.EXPLORE -> ExploreWorkspace(
                                 state = state,
                                 viewModel = viewModel,
@@ -380,6 +400,7 @@ fun GuitarTrainerApp(
 }
 
 private fun destinationIcon(dest: AppDestination): ImageVector = when (dest) {
+    AppDestination.TODAY -> GuitarIcons.Play
     AppDestination.EXPLORE -> GuitarIcons.Explore
     AppDestination.CHORDS -> GuitarIcons.Chords
     AppDestination.LESSONS -> GuitarIcons.Lessons
@@ -399,6 +420,9 @@ private fun TopActionBar(
     onExport: () -> Unit,
     onImport: () -> Unit,
     onOpenNewWindow: () -> Unit,
+    onToggleHighContrast: () -> Unit = {},
+    onNavigateChords: () -> Unit = {},
+    onNavigateTuner: () -> Unit = {},
 ) {
     var overflowOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -411,6 +435,7 @@ private fun TopActionBar(
     ) {
         Text(
             text = when (state.destination) {
+                AppDestination.TODAY -> "Today"
                 AppDestination.EXPLORE -> "Guitar Trainer"
                 AppDestination.CHORDS -> "Chord Positions"
                 AppDestination.LESSONS -> if (state.lessonsSubTab == LessonsSubTab.STYLE_OF) "Style Of Guitarists" else "Curriculum"
@@ -425,7 +450,7 @@ private fun TopActionBar(
             modifier = Modifier.weight(1f),
         )
 
-        if (state.destination != AppDestination.TUNER && state.destination != AppDestination.LESSONS) Button(
+        if (state.destination != AppDestination.TUNER && state.destination != AppDestination.LESSONS && state.destination != AppDestination.TODAY) Button(
             onClick = onRandomize,
             shape = CircleShape,
             modifier = Modifier
@@ -484,6 +509,18 @@ private fun TopActionBar(
                 }
                 if (isCompact) {
                     DropdownMenuItem(
+                        text = { Text("Tuner") },
+                        leadingIcon = { Icon(GuitarIcons.Tuner, contentDescription = null) },
+                        onClick = { overflowOpen = false; onNavigateTuner() },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Chords") },
+                        leadingIcon = { Icon(GuitarIcons.Chords, contentDescription = null) },
+                        onClick = { overflowOpen = false; onNavigateChords() },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                    DropdownMenuItem(
                         text = { Text("Print Practice Sheet") },
                         leadingIcon = { Icon(GuitarIcons.Print, contentDescription = null) },
                         onClick = { overflowOpen = false; onPrint() },
@@ -496,6 +533,11 @@ private fun TopActionBar(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text(if (state.highContrastEnabled) "High Contrast: On" else "High Contrast: Off") },
+                    onClick = { overflowOpen = false; onToggleHighContrast() },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
                 DropdownMenuItem(
                     text = { Text("Open Adjacent Window") },
                     leadingIcon = { Icon(GuitarIcons.OpenWindow, contentDescription = null) },

@@ -6,10 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-Tracking under **Milestone 3** (`v1.3.0 — Spaced Repetition, Hardening & Docs`, umbrella issue [#4](https://github.com/muffledcry/guitar-trainer/issues/4)):
+Tracking under **Milestone 4** (`v1.4.0 — Learning Path & Daily Practice`, umbrella [#16](https://github.com/muffledcry/guitar-trainer/issues/16)) and completed **Milestone 3** (`v1.3.0 — Spaced Repetition, Hardening & Docs`, umbrella [#4](https://github.com/muffledcry/guitar-trainer/issues/4)):
 
-- Repository documentation (`CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md`) — [#9](https://github.com/muffledcry/guitar-trainer/issues/9)
 ### Added
+- **A0 visual foundation & Today practice planner** — [#23](https://github.com/muffledcry/guitar-trainer/issues/23):
+  - Shared `StudioSpacing` tokens, high-contrast zero-blue light/dark palettes in `Color.kt`/`Theme.kt`, and reusable `InstrumentContextHeader`, `StudioTaskCard`, `StudioStatusBanner`, and `StudioPrimaryAction` components.
+  - Pure Kotlin `TodayPracticePlanner` with exact 3/5/15/30/45-minute and proportional custom allocations, 6 original rights-cleared starter Play tasks across Free Explore / Guided / Perform modes, tempo ladder (`50% → 100%`), adaptive clean-repetition rubric, editable session plan (reorder/skip/complete/resume, active vs review summary), and local-only `PersonalSongCard` metadata flow.
+  - Added `Today` destination in `NavigationRail` / `NavigationBar` keeping all existing destinations reachable (`Explore` remains default launch screen pending owner sign-off).
 - **Persistent spaced repetition for Fretboard Mastery** — [#10](https://github.com/muffledcry/guitar-trainer/issues/10): SM-2 style per-pitch review scheduling persisted in Room (`spaced_repetition` table via non-destructive `MIGRATION_1_2`), keyed by tuning, fret range, and mastery mode, with active-scope due counts shown in `FretboardMasteryPanel` and legacy v1 JSON snapshot compatibility.
 - **Transactional JSON progress import merge & deduplication** — [#11](https://github.com/muffledcry/guitar-trainer/issues/11): Added `ProgressSnapshotMerger` with schema/range validation, 2 MiB import bounds in `MainActivity`, Room `withTransaction` atomic writes, best-score/completion lesson merging, practice-log deduplication, spaced-repetition conflict resolution, explicit merge/error status messages, and BOM/oversize sheet parser tests.
 - **Lint cleanup & MainActivity / printer / foldable a11y tests** — [#12](https://github.com/muffledcry/guitar-trainer/issues/12): Resolved the remaining `ObsoleteSdkInt` resource warning by moving adaptive icons from `mipmap-anydpi-v26/` to `mipmap-anydpi/` (leaving 0 code/resource warnings; dependency catalog advisories remain intentionally pinned to Gradle `8.11.1` / Kotlin `2.1.20` / SDK 35). Added `MainActivityAndPrinterTest` (`onProvideKeyboardShortcuts`, `PracticeSheetPrinter` PDF output & cancellation) and a foldable `w700dp-h840dp` accessibility/48dp test in `AdaptiveDesktopUiTest`.
