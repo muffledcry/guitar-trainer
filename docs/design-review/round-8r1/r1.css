@@ -1,0 +1,47 @@
+/* R8R1 responsive focus: the score comes before status prose. */
+body.performance .performance-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+body.performance .performance-top .eyebrow{font-size:.76rem}
+body.performance .performance-top .eyebrow:after{display:none}
+body.performance .register-line{margin:.1rem 0 .25rem}
+body.performance .perform-main .musicwrap{margin-top:0}
+body.performance #transport .transport-primary .status{font-size:.86rem;line-height:1.2}
+body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 200px)}
+body[data-route="home"] .home-hero{grid-template-areas:"intro" "score" "plan";grid-template-columns:minmax(0,1fr);gap:.4rem}
+.home-intro{grid-area:intro}.home-copy{grid-area:plan}.home-score{grid-area:score}
+.home-intro .home-preview-note{margin:.15rem 0}
+.home-hero .home-score .musicwrap{padding:.1rem}
+.home-hero .home-score .musicwrap p{margin:.1rem 0}
+@media(min-width:1000px){body[data-route="home"] .home-hero{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-areas:"intro score" "plan score";gap:.6rem 2rem;align-items:start}}
+@media(max-width:760px){
+ body[data-route="home"] .home-intro h2{margin:.1rem 0;font-size:1.65rem}
+ body[data-route="home"] .home-intro .eyebrow{margin:.2rem 0}
+ body[data-route="home"] .home-intro .family-lede{margin:.1rem 0}
+ body[data-route="home"] .home-score svg{max-height:220px}
+ body[data-route="home"] #transport .transport-primary{gap:4px}
+ body[data-route="home"] #transport .transport-primary button{min-height:56px;font-size:.87rem;padding:.3rem .45rem}
+ body[data-route="home"] #transport .transport-primary .muted{display:none}
+}
+@media(max-width:760px), (max-height:480px){
+ body.performance header.top{display:none}
+ body.performance .performance-top .eyebrow{margin:0}
+ body.performance .perform-main .phase{font-size:1rem;margin:0}
+ body.performance .perform-main .register-line{font-size:.72rem}
+ body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 195px)}
+}
+@media(max-width:380px) and (min-height:600px){
+ html:not(.big) body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 265px)}
+ html.big body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 300px)}
+ html.big body.performance .performance-top .eyebrow{font-size:.62rem}
+ html.big body.performance .perform-main .phase{font-size:.76rem}
+ html.big body.performance .register-line{font-size:.52rem}
+}
+@media(min-width:481px) and (max-width:999px) and (min-height:481px){
+ html:not(.big) body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 215px)}
+}
+@media(min-width:1000px) and (min-height:481px){
+ html:not(.big) body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 190px)}
+}
+@media(max-height:480px) and (min-width:700px){
+ body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 115px)}
+ html.big body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 155px)}
+}
