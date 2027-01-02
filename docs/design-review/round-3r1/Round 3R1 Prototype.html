@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guitar Trainer — Score &amp; Stage (Round 3R1 prototype)</title>
+<style>
+:root{
+ --bg:#FBF8F1;--surface:#FFFFFF;--surface2:#F1EBDD;--ink:#171410;--muted:#5F5540;
+ --accent:#9E2F16;--onaccent:#FFFFFF;--gold:#765B10;--line:#C9BBA0;--border:#5F5540;
+ --good:#3F5A1E;--goodbg:#E4EAD2;--warn:#7A5410;--warnbg:#F3E3BC;--bad:#8F1F10;--badbg:#F6DCD2;
+ --focus:#9E2F16;--sel:#F3E3BC;
+}
+html[data-theme="dark"]{
+ --bg:#16120E;--surface:#211B14;--surface2:#2C241A;--ink:#F5EDDC;--muted:#C4B294;
+ --accent:#E88A5A;--onaccent:#1E1408;--gold:#D9B45C;--line:#5A4A33;--border:#C4B294;
+ --good:#A9BC6B;--goodbg:#2C3418;--warn:#E0B45C;--warnbg:#3A2C10;--bad:#E88A6A;--badbg:#3A1C10;
+ --focus:#E0B45C;--sel:#3A2C10;
+}
+html.hc{--bg:#FFFFFF;--surface:#FFFFFF;--surface2:#FFFFFF;--ink:#000000;--muted:#1A1A1A;--accent:#7A1E08;--onaccent:#FFFFFF;--gold:#4A3800;--line:#000000;--border:#000000;--focus:#7A1E08;--sel:#F3E3BC}
+html[data-theme="dark"].hc{--bg:#000000;--surface:#000000;--surface2:#141414;--ink:#FFFFFF;--muted:#F0E6D2;--accent:#FFB27A;--onaccent:#000000;--gold:#FFD97A;--line:#FFFFFF;--border:#FFFFFF;--focus:#FFD97A;--sel:#3A2C10}
+*{box-sizing:border-box}
+html{font-size:16px}html.big{font-size:32px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Archivo,Inter,system-ui,sans-serif;line-height:1.45}
+h1,h2,h3,.serif{font-family:Fraunces,"Source Serif 4",Georgia,serif}
+button,input,select,textarea{font:inherit;color:var(--ink)}
+button{min-height:48px;min-width:48px;padding:.55rem .9rem;background:var(--surface);border:2px solid var(--border);border-radius:6px;cursor:pointer}
+button:hover{background:var(--surface2)}
+button.primary{background:var(--accent);color:var(--onaccent);border-color:var(--accent);font-weight:700}
+button[aria-pressed="true"],button[aria-current="page"]{background:var(--sel);color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;box-shadow:inset 0 0 0 2px var(--border)}
+button:disabled{opacity:.45;cursor:not-allowed;text-decoration:line-through}
+:focus-visible{outline:4px solid var(--focus);outline-offset:2px}
+::selection{background:var(--sel);color:var(--ink)}
+a{color:var(--accent)}
+.num{font-variant-numeric:tabular-nums}
+#app{max-width:1400px;margin:0 auto;padding:0 .75rem 1rem;min-width:0}
+body{min-height:100dvh;display:flex;flex-direction:column} #app{width:100%;flex:1}
+header.top{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;padding:.6rem 0;border-bottom:3px double var(--border)}
+.brand{font-size:1.35rem;font-weight:700;letter-spacing:.01em}
+.brand small{display:block;font-size:.72rem;font-family:Archivo,system-ui,sans-serif;color:var(--muted);font-weight:400}
+nav.tabs{display:flex;gap:.35rem;flex-wrap:wrap;margin:.6rem 0}
+nav.tabs button{flex:1 1 18%;min-width:56px}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:1rem;min-width:0}
+.card h2{margin-top:0}
+.muted{color:var(--muted)} .small{font-size:.85rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:.75rem}
+.pill{display:inline-block;padding:.15rem .55rem;border-radius:999px;background:var(--surface2);color:var(--gold);border:1px solid var(--border);font-size:.82rem;font-weight:600}
+.pill.good{background:var(--goodbg);color:var(--good)} .pill.warn{background:var(--warnbg);color:var(--warn)} .pill.bad{background:var(--badbg);color:var(--bad)}
+#transport{position:sticky;bottom:0;max-height:40dvh;overflow:auto;background:var(--surface);border-top:3px solid var(--border);padding:.45rem .6rem;z-index:40}
+#transport .row{justify-content:center} #transport .transport-primary{position:sticky;top:0;background:var(--surface);z-index:1;padding-bottom:.25rem}
+#transport button{min-height:56px;font-size:1rem}
+#stopBtn{background:var(--badbg);color:var(--bad);font-weight:800;border-color:var(--bad)}
+.status{font-weight:600}
+table{border-collapse:collapse;width:100%;overflow-wrap:anywhere} .card{overflow-wrap:anywhere}th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}
+svg.music{width:100%;height:auto;background:var(--surface);color:var(--ink)}
+svg .staffline,svg .tabline{stroke:var(--ink);stroke-width:1.2}
+svg .notehead{fill:var(--ink)} svg .stem{stroke:var(--ink);stroke-width:1.6}
+svg .cursor{fill:var(--accent);opacity:.85;pointer-events:none}
+svg .hollow{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+svg .answerLayer,svg .selection-mark{pointer-events:none}
+svg text{fill:var(--ink);font-family:Archivo,system-ui,sans-serif}
+svg .fretcell{fill:var(--surface2);stroke:var(--border);stroke-width:1.5;cursor:pointer}
+svg .fretcell:focus{outline:none;stroke:var(--focus);stroke-width:4}
+svg .marker{fill:none;stroke:var(--good);stroke-width:3.5}
+svg .wrongmark{stroke:var(--bad);stroke-width:3.5}
+input[type=text],select,textarea{background:var(--surface);border:2px solid var(--border);border-radius:6px;padding:.5rem;min-height:48px;max-width:100%}
+label{font-weight:600}
+#harnessToggle{position:fixed;top:.5rem;right:.5rem;z-index:60;background:var(--warnbg);color:var(--warn);font-weight:700}
+#harness{position:fixed;top:0;right:0;bottom:0;width:min(480px,100vw);overflow:auto;background:var(--surface2);border-left:3px solid var(--border);z-index:55;padding:3.5rem .8rem 1rem}
+#harness[hidden]{display:none}
+#harness button{min-height:40px;padding:.3rem .55rem;font-size:.85rem}
+#searchOverlay{position:fixed;inset:0;background:rgba(23,20,16,.55);z-index:70;display:flex;align-items:flex-start;justify-content:center;padding-top:8vh}
+#searchOverlay[hidden]{display:none}
+#searchBox{background:var(--surface);border:3px solid var(--border);border-radius:10px;padding:1rem;width:min(560px,94vw);max-height:80vh;overflow:auto}
+#searchBox button{display:block;width:100%;text-align:left;margin:.25rem 0}
+dialog{border:3px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);max-width:min(480px,94vw)}
+.specimen{font-size:1.6rem}
+@media (min-width:900px){
+ main{grid-template-columns:minmax(0,2.2fr) minmax(260px,1fr)}
+ main>.wide{grid-column:1/-1}
+}
+@media (max-width:480px){
+ nav.tabs button{flex:1 1 30%}
+ .brand{font-size:1.1rem}
+ #transport button{padding:.45rem .5rem}
+}
+@media (max-height:480px) and (orientation:landscape){
+ #app{padding-bottom:1rem}
+ #transport{padding:.25rem .4rem} #transport button{min-height:48px}
+ header.top{padding:.25rem 0} .brand small{display:none}
+ main{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+}
+@media (min-width:560px) and (max-width:760px) and (min-height:560px){ /* square-ish */
+ main{grid-template-columns:minmax(0,1fr)}
+}
+body.foldsim #app{max-width:760px;border-left:6px dashed var(--gold);border-right:6px dashed var(--gold)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+html.rm *{transition:none!important;animation:none!important}
+@media print{
+ #transport,#harness,#harnessToggle,nav.tabs,header.top .row{display:none!important}
+ html,html[data-theme="dark"],html.hc,html[data-theme="dark"].hc{--bg:#fff;--surface:#fff;--surface2:#fff;--ink:#000;--muted:#000;--line:#000;--border:#000;--accent:#000;--gold:#000}
+ body{background:#fff;color:#000;display:block} .card{border-color:#000} svg .cursor{display:none}
+}
+</style>
+</head>
+<body>
+<button id="harnessToggle" data-act="harness" aria-expanded="false">⚙ Review harness</button>
+<div id="app" aria-label="Guitar Trainer prototype application viewport">
+ <header class="top">
+  <div class="brand serif">Score &amp; Stage<small>Guitar Trainer · Round 3R1 synthetic prototype — simulated audio/capture, no real mic</small></div>
+  <div class="row" role="group" aria-label="Appearance and access">
+   <button data-act="theme" aria-pressed="false" id="themeBtn">Dark stage</button>
+   <button data-act="hc" aria-pressed="false" id="hcBtn">High contrast</button>
+   <button data-act="big" aria-pressed="false" id="bigBtn">200% text</button>
+   <button data-act="rm" aria-pressed="false" id="rmBtn">Reduced motion</button>
+   <button data-act="search-open">Search Ctrl-K</button>
+  </div>
+ </header>
+ <nav class="tabs" aria-label="Primary" id="tabs"></nav>
+ <div class="row"><button data-act="back" id="backBtn">← Back</button><span class="muted small" id="crumb"></span></div>
+ <main id="main" tabindex="-1"></main>
+</div>
+<div id="transport" role="region" aria-label="Persistent practice transport"></div>
+<aside id="harness" hidden aria-label="Review and test harness (outside app viewport)"></aside>
+<div id="searchOverlay" hidden><div id="searchBox" role="dialog" aria-modal="true" aria-label="Search destinations">
+ <label for="searchInput">Search screens &amp; routes</label>
+ <input type="text" id="searchInput" autocomplete="off" placeholder="Type: tuner, F40, band…">
+ <div id="searchResults"></div>
+ <button data-act="search-close">Close (Esc)</button>
+</div></div>
+<dialog id="confirmDlg"><p id="confirmText"></p><div class="row">
+ <button data-act="confirm-yes" class="primary">Confirm</button><button data-act="confirm-no">Cancel</button></div></dialog>
+<script>
+"use strict";
+/* ============ Canonical music dataset (single source of truth) ============
+   Convention: staff shows SOUNDING pitch (MIDI), explicitly labeled in UI.
+   Standard tuning string->open MIDI: 1:e4=64 2:B3=59 3:G3=55 4:D3=50 5:A2=45 6:E2=40.
+   Original 2-measure fixture, 4/4, key G. Onset/duration in rational beats. */
+const TUNING={1:64,2:59,3:55,4:50,5:45,6:40};
+const STRING_NAME={1:"e4",2:"B3",3:"G3",4:"D3",5:"A2",6:"E2"};
+const EVENTS=[
+ {id:"m1",voice:"melody",measure:1,onset:0,  dur:1,  midi:67,name:"G4",string:1,fret:3},
+ {id:"m2",voice:"melody",measure:1,onset:1,  dur:1,  midi:71,name:"B4",string:1,fret:7},
+ {id:"m3",voice:"melody",measure:1,onset:2,  dur:1.5,midi:74,name:"D5",string:1,fret:10},
+ {id:"m4",voice:"melody",measure:1,onset:3.5,dur:0.5,midi:null,name:"rest",string:null,fret:null},
+ {id:"b1",voice:"bass",  measure:1,onset:0,  dur:2,  midi:43,name:"G2",string:6,fret:3},
+ {id:"b2",voice:"bass",  measure:1,onset:2,  dur:2,  midi:50,name:"D3",string:4,fret:0},
+ {id:"m5",voice:"melody",measure:2,onset:4,  dur:1,  midi:null,name:"rest",string:null,fret:null},
+ {id:"m6",voice:"melody",measure:2,onset:5,  dur:2,  midi:60,name:"C4",string:2,fret:1,tieTo:"m7"},
+ {id:"m7",voice:"melody",measure:2,onset:7,  dur:1,  midi:60,name:"C4",string:2,fret:1,tieFrom:"m6"},
+ {id:"b3",voice:"bass",  measure:2,onset:4,  dur:4,  midi:48,name:"C3",string:5,fret:3}
+];
+const C4_CORRECT=[{string:2,fret:1},{string:3,fret:5}]; /* B3+1=60, G3+5=60; A2+3=48=C3 wrong octave */
+
+/* ============ Typed state model + reducer ============ */
+const CAPTURE_NEXT={ /* status -> allowed next statuses (guarded; anything else rejected) */
+ idle:["listening","recording","denied","unknown"],
+ listening:["idle","denied","unknown"],
+ recording:["unsavedTake","denied"],
+ unsavedTake:["saved"],
+ saved:["idle","listening","recording"],
+ denied:["idle"], unknown:["idle"]
+};
+function initialState(){return {
+ route:"home",tab:"today",stack:[],
+ goal:"Fingerstyle independence",budget:15,goalSaved:false,
+ task:{step:0,measure:1,beat:0,playing:false,countIn:0,tempo:72,loop:false,loopA:1,loopB:2,cue:true,done:false,paused:false},
+ band:{mode:"anchor",phase:"waiting",role:"rhythm"},
+ capture:{status:"idle",permission:"granted",take:null,savedTake:null,nextId:1,quotaFull:false,msg:"Idle. No capture (simulated)."},
+ placement:{stage:"intro",answers:0,level:null},
+ exercise:{selected:null,feedback:"",revealed:false},
+ composer:{notes:EVENTS.map(e=>clone(e)),sel:0,undo:[],saved:null,msg:""},
+ arrange:{variant:"A",applied:false,msg:""},
+ importFlow:{stage:"choose",kind:null,title:"My song (private)",key:"G",msg:"",items:[]},
+ library:{filter:"all",query:""},
+ tuner:{string:6,cents:-8,ref:false,permission:"granted"},
+ review:{packet:"none",msg:""},
+ settings:{msg:"",collision:false},
+ prefs:{theme:"light",hc:false,big:false,rm:false,left:false,fold:false},
+ evidence:[
+  {kind:"self-check",scope:"C4 positions, frets 0–5",result:"1 correct (simulated L0 example, not verified)"},
+  {kind:"simulated-listen",scope:"monophonic onset, measure 2",result:"abstained — couldn't distinguish (simulated)"},
+  {kind:"delayed-transfer",scope:"unseen variant, due tomorrow",result:"pending"}],
+ msg:""
+};}
+let S=initialState();
+let lastRejection="";
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function captureTo(st,next){
+ const cur=st.capture.status;
+ if(!(CAPTURE_NEXT[cur]||[]).includes(next)){lastRejection="capture "+cur+"→"+next+" rejected";st.capture.msg="✕ Invalid transition "+cur+" → "+next+" rejected. State unchanged.";return false;}
+ st.capture.status=next;return true;
+}
+function bandDescriptor(st){ /* derived from single source of truth */
+ const b=st.band;
+ return b.mode==="anchor"
+  ? "Anchor · fixed tempo "+st.task.tempo+" BPM · dropout objective · phase: "+b.phase+" · role: "+b.role
+  : "Follow · band follows you · lock/hold/resync · NO fixed timing grade · phase: "+b.phase+" · role: "+b.role;
+}
+function transportDescriptor(st){
+ const t=st.task;
+ if(t.countIn>0&&t.playing)return "Count-in "+Math.ceil(t.countIn/2)+" (simulated beats)";
+ return (t.playing?"Playing":t.done?"Ended":t.paused?"Paused":"Stopped")+" · measure "+t.measure+" · beat "+(Math.floor(t.beat%4)+1)+" · "+t.tempo+" BPM"+(t.loop?" · loop m"+t.loopA+"–"+t.loopB+" configured":"")+" · "+(st.band.mode==="anchor"?"Anchor":"Follow");
+}
+const PARENT_TAB={home:"today",guided:"today",learn:"learn",placement:"learn",exercise:"learn",technique:"learn",theory:"learn",groove:"learn",style:"learn",lessons:"learn",play:"play",score:"play",import:"play",tuner:"play",band:"play",create:"create",composer:"create",arrange:"create",projects:"create",print:"create",progress:"progress",review:"progress",settings:"progress"};
+function navigate(st,route,tab){ if(!Object.hasOwn(PARENT_TAB,route))return; if(st.route!==route){stopCapture(st,"Left capture screen.");st.stack.push({route:st.route,tab:st.tab});} st.route=route; st.tab=PARENT_TAB[route]; }
+function stopCapture(st,reason){
+ const c=st.capture;
+ if(c.status==="recording"){c.status="unsavedTake";c.take={id:"take-"+c.nextId++,secs:null};c.msg=reason+" Unsaved take (simulated; duration unavailable). Save or discard explicitly."; }
+ else if(c.status==="listening"){c.status="idle";c.msg=reason+" Nothing stored.";}
+}
+function abortCapturePermission(st){
+ const c=st.capture;
+ if(c.status==="recording"||c.status==="listening"){c.status="denied";c.msg="Permission revoked; capture stopped (simulated). No new take retained.";}
+}
+function reduce(st,a){
+ lastRejection="";
+ switch(a.type){
+  case "nav": navigate(st,a.route,a.tab); break;
+  case "back": {const p=st.stack.pop(); if(p){stopCapture(st,"Left capture screen.");st.route=p.route;st.tab=p.tab;} break;}
+  case "goal": st.goal=a.value; st.goalSaved=false; break;
+  case "goal-save": st.goalSaved=true; st.msg="Goal saved: "+st.goal+" · "+st.budget+" min/day."; break;
+  case "budget": st.budget=Math.max(5,Math.min(60,st.budget+a.delta)); break;
+  case "play": {const t=st.task;if(t.playing)break;
+    if(t.done){t.beat=t.loop?(t.loopA-1)*4:0;t.measure=Math.floor(t.beat/4)+1;t.done=false;}
+    if(!t.paused)t.countIn=8;
+    t.paused=false;t.playing=true;break;}
+  case "pause": if(st.task.playing){st.task.playing=false;st.task.paused=true;} break;
+  case "stop": st.task.playing=false; st.task.countIn=0; st.task.paused=false; stopCapture(st,"Stopped immediately."); st.tuner.ref=false; st.msg="Stopped immediately. Loop preference "+(st.task.loop?"retained":"off")+". Position held at measure "+st.task.measure+"."; break;
+  case "tick": { const t=st.task; if(!t.playing)break;
+    if(t.countIn>0){t.countIn--;break;}
+    t.beat+=0.5; const total=8;
+    if(t.loop){const lo=(t.loopA-1)*4,hi=t.loopB*4; if(t.beat>=hi)t.beat=lo;}
+    else if(t.beat>=total){t.beat=total-0.5;t.playing=false;t.done=true;}
+    t.measure=Math.min(2,Math.floor(t.beat/4)+1); break;}
+  case "tempo": st.task.tempo=Math.max(40,Math.min(160,st.task.tempo+a.delta)); break;
+  case "loop": st.task.loop=!st.task.loop; break;
+  case "next": st.task.step=Math.min(3,st.task.step+1); st.task.cue=st.task.step<3; st.task.beat=0;st.task.measure=1;st.task.done=false;st.task.paused=false;st.task.playing=false;st.task.countIn=0;
+    st.msg=["Isolate the bottleneck.","Tempo ladder: +4 BPM when clean.","Rejoin the full phrase.","Cue-free rehearsal; distinct delayed transfer task pending."][st.task.step]; break;
+  case "cue": st.task.cue=!st.task.cue; break;
+  case "band-mode": st.band.mode=a.mode; st.band.phase=a.mode==="anchor"?"waiting":"waiting"; break;
+  case "band-phase": if((st.band.mode==="anchor"?["waiting","dropout","re-entered","cued"]:["waiting","locked","hold","resync"]).includes(a.phase))st.band.phase=a.phase; break;
+  case "band-role": st.band.role=a.role; break;
+  case "capture": { const c=st.capture;
+    if(a.to==="listening"&&c.permission==="denied"){captureTo(st,"denied");c.msg="Microphone denied (simulated). No-mic path: reference tone + self-check.";break;}
+    if(a.to==="recording"&&c.permission==="denied"){captureTo(st,"denied");c.msg="Recording denied (simulated). Nothing captured.";break;}
+    if((a.to==="recording"||a.to==="listening")&&c.status==="unsavedTake"){lastRejection="unsaved take must be resolved";c.msg="Save or discard your unsaved take first.";break;}
+    if(a.to==="recording"&&c.savedTake){lastRejection="saved take exists";c.msg="Delete the existing saved take explicitly before recording another in this one-slot prototype.";break;}
+    if(a.to==="saved"){ if(c.status!=="unsavedTake"||!c.take){lastRejection="save without unsavedTake rejected";c.msg="✕ Save rejected: no unsaved take exists.";break;}
+      if(c.quotaFull){c.msg="✕ Save blocked: storage quota full (simulated). Discard or delete a take first.";break;} }
+    if(captureTo(st,a.to)){
+      if(a.to==="recording")c.msg="Recording… (simulated, foreground only). Stop to review the take.";
+      if(a.to==="listening")c.msg="Listening transiently (simulated L0 example, not verified). Nothing stored.";
+      if(a.to==="unsavedTake"){c.take={id:"take-"+c.nextId++,secs:12};c.msg="Unsaved take ready. Save, discard, or delete — no silent transitions.";}
+      if(a.to==="saved"){c.savedTake=c.take;c.take=null;c.msg="Take saved in this simulated session; backup exclusion is a design requirement.";}
+      if(a.to==="idle"){if(c.take){c.status="unsavedTake";c.msg="Unsaved take retained; save or discard explicitly.";}else c.msg="Idle. No capture (simulated).";}
+      if(a.to==="unknown")c.msg="Couldn't distinguish (simulated abstention). Use reference/self-check.";
+      if(a.to==="denied")c.msg="Permission denied (simulated). No-mic equivalent available.";
+    } break;}
+  case "capture-permission": st.capture.permission=a.value; if(a.value==="denied")abortCapturePermission(st);else if(st.capture.status==="denied"){st.capture.status="idle";st.capture.msg="Permission restored. Capture remains stopped.";} break;
+  case "capture-discard": if(st.capture.status==="unsavedTake"&&st.capture.take){st.capture.take=null;st.capture.status="idle";st.capture.msg="Unsaved take discarded.";} break;
+  case "capture-delete": if(st.capture.savedTake&&!(["recording","listening"].includes(st.capture.status))){st.capture.savedTake=null;if(st.capture.status==="saved")st.capture.status="idle";st.capture.msg="Saved take deleted.";} break;
+  case "capture-stop": stopCapture(st,"Capture stopped.");break;
+  case "capture-quota": st.capture.quotaFull=!st.capture.quotaFull; break;
+  case "placement": st.placement.stage=a.stage; if(a.stage==="done"){st.placement.level="Provisional: intermediate — prerequisite gap: barre-chord transitions (strict readiness not claimed).";} break;
+  case "exercise-select": st.exercise.selected={string:a.string,fret:a.fret}; break;
+  case "exercise-check": { const sel=st.exercise.selected;
+    if(!sel){st.exercise.feedback="Select a fretboard cell first.";break;}
+    const midi=TUNING[sel.string]+sel.fret;
+    if(C4_CORRECT.some(c=>c.string===sel.string&&c.fret===sel.fret))st.exercise.feedback="✓ Correct — equivalent C4 position (string "+sel.string+", fret "+sel.fret+", MIDI 60).";
+    else if(midi===48)st.exercise.feedback="✕ Wrong octave — that's C3 (MIDI 48), not C4. Same letter, one octave low.";
+    else st.exercise.feedback="✕ Not C4 — that cell sounds MIDI "+midi+". Try again or reveal."; break;}
+  case "exercise-reveal": st.exercise.revealed=!st.exercise.revealed; break;
+  case "composer-select": st.composer.sel=a.index; break;
+  case "composer-dur": {const c=st.composer;c.undo.push(clone(c.notes));c.notes[c.sel].dur=a.dur;c.msg="Duration set to "+a.dur+" beats. Measure sum check below.";break;}
+  case "composer-voice": {const c=st.composer;c.undo.push(clone(c.notes));const n=c.notes[c.sel];n.voice=n.voice==="melody"?"bass":"melody";c.msg=n.name+" moved to "+n.voice+" voice.";break;}
+  case "composer-undo": {const c=st.composer;const prev=c.undo.pop();if(prev){c.notes=prev;c.msg="Undone.";}else c.msg="Nothing to undo.";break;}
+  case "composer-save": st.composer.saved=clone(st.composer.notes); st.composer.msg="Draft saved in this simulated session. "+(draftComplete(st.composer.notes)?"All voice/measure duration totals are 4 beats; full notation validation still required.":"Incomplete measure/voice totals; not ready for playback or export.")+" Reopen restores this draft."; break;
+  case "composer-reopen": if(st.composer.saved){st.composer.notes=clone(st.composer.saved);st.composer.msg="Reopened saved draft.";}else st.composer.msg="No saved draft yet."; break;
+  case "arrange": st.arrange.variant=a.variant; break;
+  case "arrange-apply": st.arrange.applied=true; st.arrange.msg="Variant "+st.arrange.variant+" selected in simulated derivative preview; original immutable. Actual derivative storage/export pending."; break;
+  case "arrange-cancel": st.arrange.applied=false; st.arrange.msg="Cancelled — original unchanged."; break;
+  case "import": {const f=st.importFlow;f.stage=a.stage;f.msg=a.msg||"";if(a.kind)f.kind=a.kind;break;}
+  case "import-field": if(a.key==="title"||a.key==="key")st.importFlow[a.key]=a.value;break;
+  case "import-confirm": {const f=st.importFlow;if(f.stage==="manual"){
+    if(!f.title.trim()||!f.key.trim()){f.msg="Title and key required.";break;}
+    f.items.push({title:f.title.trim(),key:f.key.trim(),kind:"manual"});f.msg="Manual practice card saved locally (simulated). No score data imported.";
+    }else if(f.stage==="preview"&&["valid","warn"].includes(f.kind)){
+    f.items.push({title:f.kind==="valid"?"MusicXML fixture":"ABC fixture",kind:f.kind});f.msg="Private fixture added to library (simulated). "+(f.kind==="warn"?"Conversion warning retained.":"No conversion warnings.");
+    }else break;f.stage="done";break;}
+  case "library-filter": st.library.filter=a.value; break;
+  case "tuner-string": st.tuner.string=a.string; st.tuner.cents=[-8,3,-14,6,-2,11][a.string-1]; break;
+  case "tuner-ref": st.tuner.ref=!st.tuner.ref; break;
+  case "tuner-permission": st.tuner.permission=a.value; break;
+  case "packet": st.review.packet=a.value; st.review.msg=a.value==="sent"?"PracticePacket prepared locally (PDF+JSON+selected take fields). Optional — no teacher required, no grade uplift.":a.value==="accepted"?"Suggestion accepted into plan.":"Suggestion declined; plan unchanged."; break;
+  case "settings": st.settings.msg=a.msg; if(a.collision!==undefined)st.settings.collision=a.collision; break;
+  case "pref": st.prefs[a.key]=a.value; break;
+ }
+ return st;
+}
+function dispatch(a){ reduce(S,a); render(); }
+
+/* ============ Music rendering from dataset ============ */
+const DIA={C:0,D:1,E:2,F:3,G:4,A:5,B:6};
+function staffY(name){ /* treble: bottom line E4 at y=110, diatonic step=6px */
+ const letter=name[0],oct=+name.slice(1);
+ const steps=(oct*7+DIA[letter])-(4*7+DIA.E);
+ return 110-steps*6;
+}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+function scoreSVG(st){
+ const W=720,x0=70,beatW=74; let g="";
+ g+='<rect class="cursor" x="'+(x0+18+st.task.beat*beatW-2)+'" y="34" width="4" height="182" aria-hidden="true"/>';
+ for(let i=0;i<5;i++)g+='<line class="staffline" x1="40" x2="'+(W-20)+'" y1="'+(62+i*12)+'" y2="'+(62+i*12)+'"/>';
+ g+='<text x="44" y="112" font-size="34">𝄞</text>';
+ g+='<text x="'+(x0-22)+'" y="'+staffY("F5")+'" font-size="20">♯</text>'; /* key G: F# top line */
+ g+='<text x="'+(x0-4)+'" y="80" font-size="17" font-weight="bold">4</text><text x="'+(x0-4)+'" y="104" font-size="17" font-weight="bold">4</text>';
+ g+='<line class="staffline" x1="'+(x0+4*beatW)+'" x2="'+(x0+4*beatW)+'" y1="62" y2="110"/>';
+ g+='<text x="'+(x0+4*beatW-14)+'" y="52" font-size="12">m.2</text>';
+ const tabY=s=>230+(s-1)*15;
+ for(let s=1;s<=6;s++)g+='<line class="tabline" x1="40" x2="'+(W-20)+'" y1="'+tabY(s)+'" y2="'+tabY(s)+'"/>';
+ g+='<text x="42" y="'+(tabY(3)+4)+'" font-size="13" font-weight="bold">TAB</text>';
+ for(const e of EVENTS){
+  const x=x0+e.onset*beatW+18;
+  if(e.midi===null){ g+='<text x="'+x+'" y="98" font-size="20" aria-label="'+(e.dur===0.5?"eighth rest":"quarter rest")+'">'+(e.dur===0.5?"𝄾":"𝄽")+'</text>'; continue; }
+  const y=staffY(e.name);
+  for(let ly=122;ly<=y+2;ly+=12) if(ly>110)g+='<line class="staffline" x1="'+(x-11)+'" x2="'+(x+11)+'" y1="'+ly+'" y2="'+ly+'"/>';
+  const hollow=e.dur>=2;
+  g+='<ellipse class="'+(hollow?"hollow":"notehead")+'" cx="'+x+'" cy="'+y+'" rx="'+(e.dur===4?10:8)+'" ry="5.5" transform="rotate(-18 '+x+' '+y+')"/>';
+  const stemUp=e.voice==="melody";
+  if(e.dur!==4)g+='<line class="stem" x1="'+(stemUp?x+7.5:x-7.5)+'" x2="'+(stemUp?x+7.5:x-7.5)+'" y1="'+y+'" y2="'+(stemUp?y-34:y+30)+'"/>';
+  if(e.dur===1.5)g+='<circle class="notehead" cx="'+(x+16)+'" cy="'+y+'" r="2.6"/>';
+  if(e.tieTo){const t=EVENTS.find(v=>v.id===e.tieTo);const tx=x0+t.onset*beatW+18;
+    g+='<path d="M '+x+' '+(y-12)+' Q '+((x+tx)/2)+' '+(y-26)+' '+tx+' '+(y-12)+'" fill="none" stroke="currentColor" stroke-width="1.8"/>';}
+  g+='<text x="'+(x-5)+'" y="'+(tabY(e.string)+5)+'" font-size="15" font-weight="bold">'+e.fret+'</text>';
+ }
+ return '<svg class="music" viewBox="0 0 '+W+' 330" role="img" aria-label="Original two-measure example, sounding pitch. Measure 1 melody G4 B4 dotted D5, eighth rest; bass G2 D3. Measure 2 quarter rest, C4 tied over, bass C3.">'+g+'</svg>';
+}
+function eventList(){
+ return '<table><caption class="small muted">Accessible event list — same dataset as staff/TAB. Sounding pitch; string/fret exact.</caption><thead><tr><th>Voice</th><th>Onset (beats)</th><th>Duration</th><th>Pitch</th><th>MIDI</th><th>String/fret</th></tr></thead><tbody>'+
+ EVENTS.map(e=>'<tr><td>'+e.voice+'</td><td class="num">'+e.onset+'</td><td class="num">'+e.dur+'</td><td>'+e.name+(e.tieTo?" (tie →)":e.tieFrom?" (← tie)":"")+'</td><td class="num">'+(e.midi??"—")+'</td><td>'+(e.string?e.string+" ("+STRING_NAME[e.string]+") / fret "+e.fret:"—")+'</td></tr>').join("")+"</tbody></table>";
+}
+function fretboardSVG(st){
+ /* Geometry recomputed for left-hand: fret order reversed, text drawn normally (never mirrored). */
+ const left=st.prefs.left, frets=[0,1,2,3,4,5], cellW=86,cellH=44,x0=110,y0=44;
+ const col=f=>left?(5-f):f;
+ let g='<text x="10" y="24" font-size="15" font-weight="bold">Find C4 (MIDI 60) — standard tuning, capo 0'+(left?" · left-hand layout":"")+'</text>';
+ for(const f of frets)g+='<text x="'+(x0+col(f)*cellW+cellW/2-14)+'" y="40" font-size="13">'+(f===0?"open":"fret "+f)+'</text>';
+ for(let s=1;s<=6;s++){
+  g+='<text x="8" y="'+(y0+(s-1)*cellH+28)+'" font-size="14">str '+s+" "+STRING_NAME[s]+'</text>';
+  for(const f of frets){
+   const x=x0+col(f)*cellW,y=y0+(s-1)*cellH;
+   const sel=st.exercise.selected&&st.exercise.selected.string===s&&st.exercise.selected.fret===f;
+   g+='<rect class="fretcell" tabindex="0" role="button" data-act="cell" data-string="'+s+'" data-fret="'+f+'" aria-label="string '+s+' fret '+f+'" aria-pressed="'+!!sel+'" x="'+x+'" y="'+y+'" width="'+(cellW-4)+'" height="'+(cellH-4)+'" rx="6" '+(sel?'style="stroke-width:4"':'')+'/>';
+   if(sel)g+='<circle cx="'+(x+cellW/2-2)+'" cy="'+(y+cellH/2-2)+'" r="9" class="notehead selection-mark"/>';
+  }
+ }
+ g+='<g id="answerLayer" class="answerLayer" style="visibility:'+(st.exercise.revealed?"visible":"hidden")+'" aria-hidden="'+(!st.exercise.revealed)+'">';
+ for(const c of C4_CORRECT){const x=x0+col(c.fret)*cellW,y=y0+(c.string-1)*cellH;
+  g+='<circle class="marker" cx="'+(x+cellW/2-2)+'" cy="'+(y+cellH/2-2)+'" r="17"/><text x="'+(x+8)+'" y="'+(y+16)+'" font-size="12" font-weight="bold">C4 ✓</text>';}
+ const wx=x0+col(3)*cellW,wy=y0+(5-1)*cellH;
+ g+='<line class="wrongmark" x1="'+(wx+14)+'" y1="'+(wy+8)+'" x2="'+(wx+cellW-18)+'" y2="'+(wy+cellH-12)+'"/><line class="wrongmark" x1="'+(wx+cellW-18)+'" y1="'+(wy+8)+'" x2="'+(wx+14)+'" y2="'+(wy+cellH-12)+'"/><text x="'+(wx+8)+'" y="'+(wy+16)+'" font-size="12" font-weight="bold">C3 ✕</text>';
+ g+="</g>";
+ return '<svg class="music" viewBox="0 0 640 330" role="group" aria-label="Fretboard exercise, strings 1 to 6, open to fret 5">'+g+"</svg>";
+}
+
+/* ============ Screens (derived view) ============ */
+const TABS=[["today","Today","home"],["learn","Learn","learn"],["play","Play","play"],["create","Create","create"],["progress","Progress","progress"]];
+function btn(act,label,attrs){return '<button data-act="'+act+'" '+(attrs||"")+'>'+label+"</button>";}
+function navBtn(route,tab,label,cls){return '<button data-act="nav" data-route="'+route+'" data-tab="'+(tab||"")+'" '+(cls?'class="'+cls+'"':"")+'>'+label+"</button>";}
+const STEPS=["Isolate the bottleneck (m.2 C4 tie)","Tempo ladder","Rejoin full phrase","Cue-free rehearsal"];
+function captureCard(st){
+ const c=st.capture;
+ return '<section class="card"><h2>Listen / Record <span class="pill warn">simulated — no real mic</span></h2>'+
+ '<p class="status" aria-live="polite">State: <strong>'+c.status+'</strong> · permission: '+c.permission+ (c.savedTake?" · saved take available":"")+(c.quotaFull?" · quota FULL":"")+'</p><p>'+esc(c.msg)+'</p>'+
+ '<div class="row">'+btn("cap-listen","Listen (transient)")+btn("cap-record","● Record take")+btn("cap-stop","Stop capture",["recording","listening"].includes(c.status)?"":"disabled")+btn("cap-save","Save take")+btn("cap-discard","Discard take",c.take?"":"disabled")+btn("cap-delete","Delete saved",c.savedTake&&!["recording","listening"].includes(c.status)?"":"disabled")+btn("cap-unknown","Simulate abstain")+'</div>'+
+ '<div class="row" style="margin-top:.5rem">'+btn("cap-perm","Toggle permission: "+c.permission)+btn("cap-quota","Toggle quota full","aria-pressed=\""+c.quotaFull+"\"")+'</div>'+
+ '<p class="small muted">Listen stores nothing. Record creates an unsaved take only after Stop; Save is valid only from unsavedTake. Discard/Delete ask confirmation. Takes excluded from backup.</p></section>';
+}
+function draftTotals(notes){return [1,2].flatMap(m=>["melody","bass"].map(v=>({m,v,sum:notes.filter(e=>e.measure===m&&e.voice===v).reduce((a,e)=>a+e.dur,0)})));}
+function draftComplete(notes){return draftTotals(notes).every(x=>x.sum===4);}
+function screen(st){
+ const t=st.task;
+ switch(st.route){
+ case "home": return '<section class="card wide"><h2>Today</h2>'+
+  '<p class="serif" style="font-size:1.25rem">One bottleneck, then music.</p>'+
+  '<label for="goalSel">Goal</label> <select id="goalSel" data-change="goal">'+
+  ["Fingerstyle independence","Chord changes in time","Read notation fluently","Play a full song cue-free","Improvise over changes","Write original pieces"].map(g=>'<option '+(g===st.goal?"selected":"")+'>'+g+"</option>").join("")+"</select> "+
+  btn("budget-dec","−5 min")+ ' <span class="num"><strong>'+st.budget+" min/day</strong></span> "+btn("budget-inc","+5 min")+" "+btn("goal-save","Save goal")+
+  (st.msg?'<p aria-live="polite">'+esc(st.msg)+"</p>":"")+
+  '<div class="row" style="margin-top:.7rem">'+navBtn("guided","today","▶ Play now — guided task","primary")+navBtn("tuner","play","Tune first")+navBtn("placement","learn","Placement (optional)")+"</div>"+
+  '<p class="small muted">Play Now opens the guided score in one tap; Play starts the count-in. Tune is one tap. No account, no mic, no streak punishment — rest days are fine.</p></section>'+
+  '<section class="card"><h3>Due review</h3><p>C4 equivalent positions · distinct delayed transfer variant planned (not yet implemented).</p>'+navBtn("exercise","learn","Review now")+'</section>'+
+  '<section class="card"><h3>Resume</h3><p>'+STEPS[t.step]+" · measure "+t.measure+" · "+t.tempo+" BPM</p>"+navBtn("guided","today","Resume task")+"</section>";
+ case "learn": return '<section class="card wide"><h2>Learn</h2><div class="grid">'+
+  [["placement","Placement & competency graph","Provisional vs strict readiness, prerequisites"],["exercise","Fretboard mastery + SRS","Exact-pitch C4 exercise, 4 modes, due queue"],["technique","Technique labs","Fretting/picking, comfort & dose stop rules"],["theory","Theory & harmony","Degrees, inversions, voice leading on the board"],["groove","Groove lab","Grouping, tap calibration, Anchor/Follow"],["style","Style Of (26 studies)","Searchable original prompts"],["lessons","58 lessons","Stable IDs, knowledge vs playing"]].map(x=>'<div class="card"><h3>'+x[1]+"</h3><p>"+x[2]+"</p>"+navBtn(x[0],"learn","Open")+"</div>").join("")+"</div></section>";
+ case "play": return '<section class="card wide"><h2>Play — library</h2>'+
+  '<div class="row" role="group" aria-label="Filter">'+["all","original","public-domain","private-byo","held"].map(f=>btn("lib-filter",f,'data-value="'+f+'" aria-pressed="'+(st.library.filter===f)+'"')).join("")+"</div>"+
+  '<table><thead><tr><th>Piece</th><th>Source / rights</th><th>Level</th><th></th></tr></thead><tbody>'+
+  [["Score & Stage Study (fixture)","original, in-app","2","score"],["Minuet-style exercise","original, in-app","1","score"],["My imported song","private BYO, offline","—","import"],["Held item — rights unconfirmed","held, not playable","—","import"]].filter(r=>st.library.filter==="all"||r[1].includes(st.library.filter.replace("-"," "))||(st.library.filter==="private-byo"&&r[1].includes("private"))||(st.library.filter==="public-domain"&&r[1].includes("public"))).map(r=>"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+r[2]+"</td><td>"+(r[1].startsWith("held")?"Held — unavailable":navBtn(r[3],"play","Open"))+"</td></tr>").join("")+
+  (["all","private-byo"].includes(st.library.filter)?st.importFlow.items.map(i=>"<tr><td>"+esc(i.title)+"</td><td>Private "+(i.kind==="manual"?"practice card · key "+esc(i.key):"simulated "+i.kind+" fixture")+"</td><td>—</td><td>Saved locally (simulated); reader integration pending</td></tr>").join(""):"")+
+  "</tbody></table>"+ '<div class="row">'+navBtn("import","play","Import / manual card")+navBtn("band","play","Band: Anchor / Follow")+navBtn("score","play","Score reader")+"</div></section>";
+ case "create": return '<section class="card wide"><h2>Create</h2><div class="grid">'+
+  [["composer","Composer","Edit duration/voice, undo, save/reopen"],["arrange","Arrangement A/B","Derivative diff, apply/cancel, original immutable"],["projects","Projects & export","Versions, collision, print preview"]].map(x=>'<div class="card"><h3>'+x[1]+"</h3><p>"+x[2]+"</p>"+navBtn(x[0],"create","Open")+"</div>").join("")+"</div></section>";
+ case "progress": return '<section class="card wide"><h2>Progress</h2>'+navBtn("review","progress","Evidence, capstone & packet","primary")+" "+navBtn("settings","progress","Settings, privacy & recovery")+
+  '<p>Progress is specific evidence, never app-open streaks.</p></section>';
+ case "guided": return '<section class="card wide"><h2>Guided task — '+STEPS[t.step]+"</h2>"+
+  '<p class="status transport-status" aria-live="polite">'+transportDescriptor(st)+"</p>"+
+  (t.cue?'<p><span class="pill">Cue</span> '+(t.step===0?"Hold the C4 tie through beat 4; bass C3 underneath.":"Play the full phrase; cue fades next step.")+"</p>":'<p><span class="pill warn">Cue withdrawn</span> Same phrase, no cues — rehearsal only; distinct unseen assessment pending.</p>')+
+  scoreSVG(st)+
+  '<div class="row">'+btn("countin-play","▶ Play with count-in","class=\"primary\"")+btn("tempo-ladder","Tempo ladder +4")+btn("next-step","Next step →")+btn("cue-toggle",t.cue?"Withdraw cue":"Show cue")+"</div>"+
+  (st.msg?'<p aria-live="polite">'+esc(st.msg)+"</p>":"")+"</section>"+captureCard(st);
+ case "placement": {const p=st.placement;return '<section class="card wide"><h2>Placement & competency graph</h2>'+
+  (p.stage==="intro"?'<p>Optional. Play-based + knowledge checks; skipping never blocks music.</p><div class="row">'+btn("place-start","Start placement","class=\"primary\"")+btn("place-skip","Skip — start at Today")+"</div>":
+   p.stage==="doing"?'<p>Task 1 of 3 (simulated): play C4 in two positions, then a barre-chord change.</p><div class="row">'+navBtn("exercise","learn","Do C4 task")+btn("place-done","Finish (simulated answers)")+"</div>":
+   '<p><span class="pill warn">Provisional</span> '+esc(p.level||"")+'</p><p>Graph: open chords ✓ → barre transitions (gap) → fingerstyle patterns → capstone. Strict readiness requires delayed unseen evidence.</p><div class="row">'+navBtn("guided","today","Start at bottleneck","primary")+btn("place-reset","Redo placement")+"</div>")+"</section>";}
+ case "exercise": return '<section class="card wide"><h2>Fretboard mastery — exact pitch</h2>'+fretboardSVG(st)+
+  '<div class="row">'+btn("ex-check","Check answer","class=\"primary\"")+btn("ex-equiv","Try equivalent (G string fret 5)")+btn("ex-wrong","Try A string fret 3")+btn("ex-reveal",st.exercise.revealed?"Hide answer":"Reveal answer")+
+  btn("left-toggle","Left-hand layout","aria-pressed=\""+st.prefs.left+"\"")+"</div>"+
+  '<p aria-live="polite"><strong>'+esc(st.exercise.feedback||"Select a cell, then Check. Answer markings are withheld until you reveal; Check reports your selected response.")+"</strong></p>"+
+  '<p class="small muted">Modes: find-note · name-note · interval · ear-to-board. Due queue feeds Today. Left-hand recomputes geometry; labels are never mirrored.</p></section>';
+ case "score": return '<section class="card wide"><h2>Score reader — original fixture</h2>'+
+  '<p><span class="pill">Sounding pitch shown</span> <span class="pill">Key G · 4/4</span> <span class="pill">Original material</span></p>'+scoreSVG(st)+eventList()+
+  '<div class="row">'+btn("seek-m1","Seek measure 1")+btn("seek-m2","Seek measure 2")+btn("loop-toggle2","Loop m.1–2","aria-pressed=\""+t.loop+"\"")+navBtn("composer","create","Open in composer")+"</div></section>";
+ case "import": {const f=st.importFlow;return '<section class="card wide"><h2>Import (simulated files)</h2>'+
+  (f.stage==="choose"?'<p>BYO score stays private and offline. Choose a simulated source:</p><div class="row">'+btn("imp-valid","MusicXML — valid")+btn("imp-warn","ABC — conversion warnings")+btn("imp-bad","Unsupported file")+btn("imp-manual","60-second manual card")+"</div>":
+   f.stage==="preview"?'<p><span class="pill '+(f.kind==="warn"?"warn":"good")+'">Preview</span> 2 measures, melody+bass detected. '+(f.kind==="warn"?"Warning: one ornament dropped in conversion.":"No conversion warnings.")+'</p><div class="row">'+btn("imp-confirm","Confirm import","class=\"primary\"")+btn("imp-cancel","Cancel")+"</div>":
+   f.stage==="manual"?'<label>Title <input type="text" id="manualTitle" data-input="title" value="'+esc(f.title)+'"></label> <label>Key <input type="text" id="manualKey" data-input="key" value="'+esc(f.key)+'" size="3"></label> <div class="row">'+btn("imp-confirm","Save manual card","class=\"primary\"")+btn("imp-cancel","Cancel")+"</div><p>"+esc(f.msg)+"</p>":
+   '<p aria-live="polite">'+esc(f.msg)+'</p><div class="row">'+btn("imp-reset","Import another")+navBtn("play","play","Back to library")+"</div>")+"</section>";}
+ case "tuner": {const u=st.tuner;return '<section class="card wide"><h2>Tuner & instrument profile</h2>'+
+  '<p>Profile: Standard · capo 0 · '+(st.prefs.left?"left":"right")+'-hand · A4=440</p>'+
+  '<div class="row" role="group" aria-label="String">'+[6,5,4,3,2,1].map(s=>btn("tuner-string","Str "+s+" "+STRING_NAME[s],'data-string="'+s+'" aria-pressed="'+(u.string===s)+'"')).join("")+"</div>"+
+  (u.permission==="denied"?'<p><span class="pill bad">Mic denied (simulated)</span> Reference-tone path below; no-mic tuning by ear.</p>':
+   '<p class="num" style="font-size:1.4rem">'+STRING_NAME[u.string]+" · "+(u.cents>0?"+":"")+u.cents+' cents '+(Math.abs(u.cents)<=5?"✓ in tune":u.cents<0?"— tune up":"— tune down")+"</p>")+
+  '<div class="row">'+btn("tuner-ref",u.ref?"Stop reference tone":"Play reference tone (simulated)","aria-pressed=\""+u.ref+"\"")+btn("tuner-perm","Toggle mic permission: "+u.permission)+btn("left-toggle","Left-hand","aria-pressed=\""+st.prefs.left+"\"")+"</div>"+
+  '<p class="small muted">6 tunings + custom, capo, handedness in full design; gauge is simulated here.</p></section>';}
+ case "technique": return '<section class="card wide"><h2>Technique lab — fretting hand</h2><ol><li>Thumb behind neck, wrist neutral.</li><li>Slow step: place C4 (B string fret 1), check ring.</li><li>Dose: 3 × 2 min, stop on pain — comfort rule is absolute.</li></ol><div class="row">'+navBtn("exercise","learn","Practice on board","primary")+navBtn("guided","today","Apply in phrase")+"</div><p class=\"small muted\">No camera, no physical-technique inference from audio.</p></section>";
+ case "theory": return '<section class="card wide"><h2>Theory — key of G</h2><p>Fixture harmony: G (I) → C (IV). Melody D5 is the 5th of G; tied C4 is the root of IV.</p><div class="row">'+btn("theory-deg","Show scale degrees")+navBtn("exercise","learn","Find roots on board")+'</div><p aria-live="polite" id="theoryOut"></p></section>';
+ case "groove": return '<section class="card wide"><h2>Groove lab</h2><p>4/4, accent 1 &amp; 3. Tap calibration is simulated; grouping shown on the fixture cursor.</p><div class="row">'+btn("groove-tap","Tap (simulated)")+navBtn("band","play","Band modes")+'</div><p aria-live="polite" id="grooveOut"></p></section>';
+ case "band": {const b=st.band;return '<section class="card wide"><h2>Band</h2>'+
+  '<p class="status" aria-live="polite">'+bandDescriptor(st)+"</p>"+
+  '<div class="row">'+btn("band-anchor","Anchor (fixed)","aria-pressed=\""+(b.mode==="anchor")+"\"")+btn("band-follow","Follow (no fixed grade)","aria-pressed=\""+(b.mode==="follow")+"\"")+
+  btn("band-role","Role: "+b.role)+btn("band-drop",b.mode==="anchor"?"Dropout / re-enter":b.phase==="hold"?"Resync":"Hold")+btn("band-cue","Manual cue")+"</div>"+
+  '<p>'+(b.mode==="anchor"?"Anchor holds tempo; dropout tests your internal time, re-entry is scored against the fixed grid.":"Follow locks to your playing, holds through hesitation, resyncs on your cue; there is no fixed timing grade in Follow.")+"</p>"+
+  scoreSVG(st)+"</section>"+captureCard(st);}
+ case "style": return '<section class="card wide"><h2>Style Of — 26 studies</h2><label>Search <input type="text" id="styleQ" placeholder="fingerstyle, blues…"></label> '+btn("style-search","Search")+'<p aria-live="polite" id="styleOut">Showing original prompts only; no artist recordings or transcriptions.</p></section>';
+ case "lessons": return '<section class="card wide"><h2>58 lessons</h2><table><thead><tr><th>ID</th><th>Lesson</th><th>Kind</th><th></th></tr></thead><tbody>'+
+  [["L-01","Posture & first notes","playing","technique"],["L-02","Open chords G–C–D","playing","guided"],["L-03","Reading the staff","knowledge","score"],["L-04","Exact pitch on the board","playing","exercise"]].map(r=>"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+r[2]+"</td><td>"+navBtn(r[3],"learn","Open")+"</td></tr>").join("")+"</tbody></table></section>";
+ case "composer": {const c=st.composer;
+  return '<section class="card wide"><h2>Composer — original draft</h2>'+
+  '<div class="row" role="group" aria-label="Notes">'+c.notes.map((n,i)=>btn("comp-note","m."+n.measure+" · "+n.name+" · "+n.dur+" beats · "+n.voice,'data-index="'+i+'" aria-pressed="'+(c.sel===i)+'"')).join("")+"</div>"+
+  '<p>Selected: <strong>'+c.notes[c.sel].name+'</strong>. Set duration:</p><div class="row">'+[0.5,1,1.5,2].map(d=>btn("comp-dur",d+" beats",'data-dur="'+d+'"')).join("")+btn("comp-voice","Toggle voice (melody/bass)")+"</div>"+
+  '<p class="num">Measure/voice totals: '+draftTotals(c.notes).map(x=>"m."+x.m+" "+x.v+": "+x.sum+"/4").join(" · ")+' — '+(draftComplete(c.notes)?"✓ totals match; full score validation pending":"⚠ incomplete draft; playback/export not enabled")+"</p>"+
+  '<div class="row">'+btn("comp-undo","Undo")+btn("comp-save","Save draft","class=\"primary\"")+btn("comp-reopen","Reopen saved")+navBtn("arrange","create","Arrange A/B")+"</div>"+
+  '<p aria-live="polite">'+esc(c.msg)+"</p></section>";}
+ case "arrange": {const a=st.arrange;return '<section class="card wide"><h2>Arrangement A/B</h2>'+
+  '<p>A: as composed (D5 on string 1 fret 10). B: same pitches, alternate string (D5 string 2 fret 15) — higher fret, alternate string and timbre, sounding pitch identical.</p>'+
+  '<div class="row">'+btn("arr-a","Variant A","aria-pressed=\""+(a.variant==="A")+"\"")+btn("arr-b","Variant B","aria-pressed=\""+(a.variant==="B")+"\"")+btn("arr-apply","Apply as derivative","class=\"primary\"")+btn("arr-cancel","Cancel")+"</div>"+
+  '<p aria-live="polite">'+esc(a.msg||"Original is immutable; derivative selection is simulated (export not implemented).")+"</p></section>";}
+ case "projects": return '<section class="card wide"><h2>Projects, versions & print</h2>'+
+  '<p>Study v3 (current) · v2 · v1 — restore previews before replacing.</p>'+
+  '<div class="row">'+btn("proj-restore","Restore v2 (preview)")+btn("proj-export","Export MusicXML/MIDI (simulated)")+navBtn("print","create","Print preview")+"</div>"+
+  '<p aria-live="polite">'+esc(st.settings.msg)+"</p></section>";
+ case "print": return '<section class="card wide"><h2>Print preview — Letter / A4</h2><p>Black on white, notation + TAB + event list. Audio/takes excluded unless explicitly selected.</p>'+scoreSVG(st)+eventList()+
+  '<div class="row">'+btn("print-go","Print (browser dialog)")+"</div></section>";
+ case "review": {const r=st.review;return '<section class="card wide"><h2>Evidence, capstone & packet</h2>'+
+  '<table><thead><tr><th>Evidence kind</th><th>Scope</th><th>Result</th></tr></thead><tbody>'+
+  st.evidence.map(e=>"<tr><td>"+e.kind+"</td><td>"+e.scope+"</td><td>"+e.result+"</td></tr>").join("")+"</tbody></table>"+
+  '<p>Capstone plan: play a cue-free phrase, then a distinct delayed transfer task. The current prototype demonstrates rehearsal; assessment evidence is still pending. Self-directed completion is valid.</p>'+
+  '<div class="row">'+btn("packet-send","Prepare PracticePacket (optional)")+btn("packet-accept","Accept suggestion")+btn("packet-decline","Decline suggestion")+"</div>"+
+  '<p aria-live="polite">'+esc(r.msg)+"</p></section>";}
+ case "settings": return '<section class="card wide"><h2>Settings, privacy & recovery</h2>'+
+  '<div class="row">'+btn("set-backup","Backup now (takes excluded)")+btn("set-restore","Restore…")+btn("set-delete","Delete all local data")+btn("left-toggle","Left-hand layout","aria-pressed=\""+st.prefs.left+"\"")+"</div>"+
+  (st.settings.collision?'<p><span class="pill warn">Collision</span> Restored Study v2 conflicts with current v3. <span class="row">'+btn("set-keep","Keep current")+btn("set-replace","Replace with v2")+"</span></p>":"")+
+  '<p aria-live="polite">'+esc(st.settings.msg||"Local-first. No account. Corrupt/migration states preview before any destructive step.")+"</p>"+
+  '<p class="specimen serif">Score &amp; Stage — Aa Gg 1234567890</p><p class="num">Tempo numerals tabular: 60 · 72 · 96 · 120 BPM. Type: Fraunces/Source Serif 4 + Archivo/Inter (OFL candidates; system fallback in this prototype, labeled).</p></section>';
+ default: return '<section class="card wide"><h2>'+esc(st.route)+'</h2><p>Unknown route.</p></section>';
+ }
+}
+function transportHTML(st){
+ const t=st.task;
+ return '<div class="row transport-primary"><button id="stopBtn" data-act="t-stop">■ STOP</button>'+btn("t-play",t.playing?"❚❚ Pause":t.paused?"▶ Resume":t.done?"▶ Replay":"▶ Play","class=\"primary\" aria-pressed=\""+t.playing+"\"")+
+ '<span class="status num" aria-live="polite">'+transportDescriptor(st)+'</span></div><div class="row">'+
+ btn("t-tempo-dec" ,"Tempo −")+ '<span class="num"><strong>'+t.tempo+" BPM</strong></span>"+btn("t-tempo-inc","Tempo +")+
+ btn("t-loop","Loop m"+t.loopA+"–"+t.loopB,"aria-pressed=\""+t.loop+"\"")+btn("next-step","Next →")+navBtn("tuner","play","Tune")+"</div>";
+}
+
+/* ============ Review harness (outside app viewport) ============ */
+const ROUTE_MAP=[ /* id, label, screen, state init key */
+ ["F22","Graph/placement","placement"],["F23","Today planner","home"],["F24","Sight/ear transfer","exercise"],
+ ["F25","Evidence/journal","review"],["F26","Score model","score"],["F27","Engraving/TAB","score"],
+ ["F28","Import","import"],["F29","Library/repertoire","play"],["F30","Transport/loops","guided"],
+ ["F31","Profile/tuner","tuner"],["F32","Fingering","arrange"],["F33","Technique","technique"],
+ ["F34","Fingerstyle","guided"],["F35","Listen/record","guided"],["F36","Theory","theory"],
+ ["F37","Groove","groove"],["F38","Band/improv","band"],["F39","Genre/sets","play"],
+ ["F40","Composer","composer"],["F41","Composition","composer"],["F42","Arrangement","arrange"],
+ ["F43","Projects/export/print","projects"],["F44","Adaptive nav","home"],["F45","Accessibility","settings"],
+ ["F46","Portfolio/capstone","review"],["F47","Reliability/recovery","settings"],
+ ["L1","Tuner (legacy)","tuner"],["L2","Mastery+SRS","exercise"],["L3","Style Of","style"],
+ ["L4","58 lessons","lessons"],["L5","Teacher packet","review"]];
+const SCENARIOS={
+ J01:st=>{st.route="home";st.tab="today";st.capture.permission="denied";},
+ J02:st=>{st.route="guided";st.budget=5;st.task.playing=false;st.task.beat=2;st.task.measure=1;},
+ J03:st=>{st.route="placement";st.placement.stage="done";st.placement.level="Provisional: intermediate — prerequisite gap: barre-chord transitions (strict readiness not claimed).";},
+ J04:st=>{st.route="guided";st.capture.status="unknown";st.capture.msg="Couldn't distinguish (simulated abstention). Use reference/self-check.";},
+ J05:st=>{st.route="score";st.task.loop=true;st.task.beat=4;st.task.measure=2;},
+ J06:st=>{st.route="guided";st.task.step=1;st.task.tempo=64;},
+ J07:st=>{st.route="exercise";st.exercise={selected:null,feedback:"",revealed:false};},
+ J08:st=>{st.route="import";st.importFlow.stage="choose";},
+ J09:st=>{st.route="guided";st.task.playing=true;st.task.countIn=0;},
+ J10:st=>{st.route="home";},
+ J11:st=>{st.route="score";st.prefs.big=true;st.prefs.hc=true;},
+ J12:st=>{st.route="composer";st.composer.notes[0].dur=1.5;st.task.loop=true;st.task.beat=5;st.task.measure=2;},
+ J13:st=>{st.route="guided";st.prefs.theme="dark";},
+ J14:st=>{st.route="band";st.band.mode="follow";st.band.phase="locked";},
+ J15:st=>{st.route="composer";},
+ J16:st=>{st.route="guided";st.capture.status="idle";st.capture.permission="granted";},
+ J17:st=>{st.route="review";},
+ J18:st=>{st.route="settings";st.settings.collision=true;st.settings.msg="Restore preview: collision detected (simulated).";}
+};
+let assertionResults=[];
+function runAssertions(){
+ const R=[];const ok=(name,cond)=>R.push({name,pass:!!cond});
+ /* music dataset */
+ ok("pitch=fret arithmetic all events",EVENTS.filter(e=>e.midi!==null).every(e=>TUNING[e.string]+e.fret===e.midi));
+ for(const v of["melody","bass"])for(const m of[1,2]){
+  const sum=EVENTS.filter(e=>e.voice===v&&e.measure===m).reduce((a,e)=>a+e.dur,0);
+  ok(v+" measure "+m+" sums to 4 beats",sum===4);}
+ ok("tie same pitch",EVENTS.find(e=>e.id==="m6").midi===EVENTS.find(e=>e.id==="m7").midi);
+ ok("C4 positions exact",C4_CORRECT.every(c=>TUNING[c.string]+c.fret===60)&&TUNING[5]+3===48);
+ ok("no simultaneous same-string conflict",(()=>{const seen={};for(const e of EVENTS){if(!e.string)continue;const k=e.onset+"/"+e.string;if(seen[k])return false;seen[k]=1;}return true;})());
+ /* capture machine counterexamples */
+ let st=initialState();reduce(st,{type:"capture",to:"saved"});
+ ok("save while idle rejected",st.capture.status==="idle"&&lastRejection!=="");
+ st=initialState();st.capture.permission="denied";reduce(st,{type:"capture",to:"recording"});
+ ok("record denied → denied state",st.capture.status==="denied");
+ reduce(st,{type:"capture",to:"saved"});
+ ok("save after deny rejected",st.capture.status==="denied");
+ st=initialState();reduce(st,{type:"capture",to:"recording"});reduce(st,{type:"capture",to:"listening"});
+ ok("record→listen silent transition rejected",st.capture.status==="recording");
+ reduce(st,{type:"capture",to:"unsavedTake"});reduce(st,{type:"capture",to:"saved"});
+ ok("record→stop→save valid path",st.capture.status==="saved");
+ /* band single source */
+ st=initialState();reduce(st,{type:"band-mode",mode:"follow"});reduce(st,{type:"play"});
+ ok("Follow descriptor never says Anchor",bandDescriptor(st).includes("Follow")&&!transportDescriptor(st).includes("Anchor"));
+ ok("Follow has no fixed grade",bandDescriptor(st).includes("NO fixed timing grade"));
+ /* navigation preserves Home + Back */
+ st=initialState();reduce(st,{type:"nav",route:"learn",tab:"learn"});reduce(st,{type:"back"});
+ ok("Back returns Home",st.route==="home");
+ /* resize/pref change retains task state */
+ st=initialState();st.task.beat=5;st.task.measure=2;st.task.loop=true;st.composer.notes[0].dur=1.5;
+ reduce(st,{type:"pref",key:"theme",value:"dark"});reduce(st,{type:"pref",key:"big",value:true});
+ ok("theme/200% retains measure+loop+draft",st.task.measure===2&&st.task.loop&&st.composer.notes[0].dur===1.5);
+ /* stop semantics */
+ st=initialState();st.task.loop=true;reduce(st,{type:"play"});st.task.countIn=0;reduce(st,{type:"stop"});
+ ok("Stop halts, loop pref retained, UI stopped",!st.task.playing&&st.task.loop&&transportDescriptor(st).startsWith("Stopped"));
+ /* next advances */
+ st=initialState();reduce(st,{type:"next"});
+ ok("Next advances step",st.task.step===1);
+ /* all rendered controls bound */
+ const controls=[...document.querySelectorAll("#app button,#transport button")];const unbound=controls.filter(b=>!b.disabled&&!Object.hasOwn(ACTIONS,b.dataset.act));
+ ok("all app/transport buttons bound or disabled ("+document.querySelectorAll("#app button,#transport button").length+" checked)",controls.length>0&&unbound.length===0);
+ ok("route map covers F22–F47 + L1–L5 (31)",ROUTE_MAP.length===31);
+ ok("scenarios J01–J18 defined",Object.keys(SCENARIOS).length===18);
+ return R;
+}
+function harnessHTML(){
+ return '<h2>Review harness</h2><p class="small">Outside the app viewport. Hide with the ⚙ button before screenshots. Scenario buttons initialize model state; route buttons open the mapped real screen.</p>'+
+ '<div class="row">'+btn("run-assert","▶ Run assertions","class=\"primary\"")+btn("fold-sim","Fold simulation (labeled)","aria-pressed=\""+S.prefs.fold+"\"")+btn("reset-state","Reset prototype")+"</div>"+
+ '<div id="assertOut" aria-live="polite">'+(assertionResults.length?'<p><strong>'+assertionResults.filter(r=>r.pass).length+"/"+assertionResults.length+" assertions pass</strong></p><ul>"+assertionResults.map(r=>"<li>"+(r.pass?"✓":"✕ FAIL")+" "+esc(r.name)+"</li>").join("")+"</ul>":"<p>Assertions not run yet.</p>")+"</div>"+
+ "<h3>Scenarios J01–J18 (initialize state)</h3><div class=\"row\">"+Object.keys(SCENARIOS).map(j=>btn("scenario",j,'data-j="'+j+'"')).join("")+"</div>"+
+ "<h3>Route map F22–F47 + legacy → screen</h3><table><thead><tr><th>ID</th><th>Capability</th><th>Screen</th></tr></thead><tbody>"+
+ ROUTE_MAP.map(r=>"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+btn("harness-route",r[2],'data-route="'+r[2]+'"')+"</td></tr>").join("")+"</tbody></table>";
+}
+
+/* ============ Render + events ============ */
+let confirmAction=null,lastFocus=null,tickTimer=null,tickTempo=null;
+function applyPrefs(){
+ document.documentElement.dataset.theme=S.prefs.theme;
+ document.documentElement.classList.toggle("hc",S.prefs.hc);
+ document.documentElement.classList.toggle("big",S.prefs.big);
+ document.documentElement.classList.toggle("rm",S.prefs.rm);
+ document.body.classList.toggle("foldsim",S.prefs.fold);
+ const set=(id,on,label)=>{const el=document.getElementById(id);el.setAttribute("aria-pressed",on);if(label)el.textContent=label;};
+ set("themeBtn",S.prefs.theme==="dark",S.prefs.theme==="dark"?"Light paper":"Dark stage");
+ set("hcBtn",S.prefs.hc);set("bigBtn",S.prefs.big);set("rmBtn",S.prefs.rm);
+}
+function render(focusMain){
+ const active=document.activeElement;const styleInput=document.getElementById("styleQ");const styleValue=styleInput?styleInput.value:null;
+ const focusKey=active&&active.dataset&&active.dataset.act?JSON.stringify(active.dataset):null;
+ const restore=active&&(["tabs","main","transport","harness"].some(id=>document.getElementById(id).contains(active)));
+ applyPrefs();
+ document.getElementById("tabs").innerHTML=TABS.map(t=>'<button data-act="nav" data-route="'+t[2]+'" data-tab="'+t[0]+'" '+(S.tab===t[0]?'aria-current="page"':"")+">"+t[1]+"</button>").join("");
+ document.getElementById("backBtn").disabled=S.stack.length===0;
+ document.getElementById("crumb").textContent="Screen: "+S.route+" · tab: "+S.tab;
+ document.getElementById("main").innerHTML=screen(S);if(styleValue!==null&&S.route==="style"){document.getElementById("styleQ").value=styleValue;}
+ document.getElementById("transport").innerHTML=transportHTML(S);
+ const h=document.getElementById("harness"); if(!h.hidden)h.innerHTML=harnessHTML();
+ if(focusMain)document.getElementById("main").focus({preventScroll:true});
+ else if(restore&&active.id&&document.getElementById(active.id)){document.getElementById(active.id).focus({preventScroll:true});}
+ else if(restore&&focusKey){const replacement=[...document.querySelectorAll("#app [data-act],#transport [data-act],#harness [data-act]")].find(el=>JSON.stringify(el.dataset)===focusKey&&!el.disabled);if(replacement)replacement.focus({preventScroll:true});}
+
+ manageTicks();
+}
+function renderTick(){
+ const t=S.task;
+ for(const el of document.querySelectorAll("#transport .status,#main .transport-status"))el.textContent=transportDescriptor(S);
+ for(const c of document.querySelectorAll("svg .cursor"))c.setAttribute("x",70+18+t.beat*74-2);
+ const play=document.querySelector("#transport [data-act='t-play']");
+ if(play){play.textContent=t.playing?"❚❚ Pause":t.paused?"▶ Resume":t.done?"▶ Replay":"▶ Play";play.setAttribute("aria-pressed",String(t.playing));}
+}
+function manageTicks(){
+ const should=S.task.playing;
+ if(tickTimer&&(!should||tickTempo!==S.task.tempo)){clearInterval(tickTimer);tickTimer=null;}
+ if(should&&!tickTimer){tickTempo=S.task.tempo;tickTimer=setInterval(()=>{reduce(S,{type:"tick"});renderTick();manageTicks();},Math.max(120,30000/S.task.tempo));}
+}
+function askConfirm(text,fn){document.getElementById("confirmText").textContent=text;confirmAction=fn;document.getElementById("confirmDlg").showModal();}
+const ACTIONS={
+ "harness":el=>{const h=document.getElementById("harness");h.hidden=!h.hidden;el.setAttribute("aria-expanded",!h.hidden);if(!h.hidden)h.innerHTML=harnessHTML();},
+ "nav":el=>{dispatch({type:"nav",route:el.dataset.route,tab:el.dataset.tab||undefined});render(true);},
+ "back":()=>{dispatch({type:"back"});render(true);},
+ "theme":()=>dispatch({type:"pref",key:"theme",value:S.prefs.theme==="dark"?"light":"dark"}),
+ "hc":()=>dispatch({type:"pref",key:"hc",value:!S.prefs.hc}),
+ "big":()=>dispatch({type:"pref",key:"big",value:!S.prefs.big}),
+ "rm":()=>dispatch({type:"pref",key:"rm",value:!S.prefs.rm}),
+ "left-toggle":()=>dispatch({type:"pref",key:"left",value:!S.prefs.left}),
+ "fold-sim":()=>dispatch({type:"pref",key:"fold",value:!S.prefs.fold}),
+ "goal-save":()=>dispatch({type:"goal-save"}),
+ "budget-inc":()=>dispatch({type:"budget",delta:5}),"budget-dec":()=>dispatch({type:"budget",delta:-5}),
+ "t-play":()=>dispatch(S.task.playing?{type:"pause"}:{type:"play"}),
+ "countin-play":()=>dispatch({type:"play"}),
+ "t-stop":()=>dispatch({type:"stop"}),
+ "t-tempo-inc":()=>dispatch({type:"tempo",delta:2}),"t-tempo-dec":()=>dispatch({type:"tempo",delta:-2}),
+ "tempo-ladder":()=>dispatch({type:"tempo",delta:4}),
+ "t-loop":()=>dispatch({type:"loop"}),"loop-toggle2":()=>dispatch({type:"loop"}),
+ "next-step":()=>dispatch({type:"next"}),
+ "cue-toggle":()=>dispatch({type:"cue"}),
+ "seek-m1":()=>{S.task.beat=0;S.task.measure=1;S.task.done=false;render();},
+ "seek-m2":()=>{S.task.beat=4;S.task.measure=2;S.task.done=false;render();},
+ "cap-listen":()=>dispatch({type:"capture",to:"listening"}),
+ "cap-record":()=>dispatch({type:"capture",to:"recording"}),
+ "cap-stop":()=>dispatch({type:"capture-stop"}),
+ "cap-save":()=>dispatch({type:"capture",to:"saved"}),
+ "cap-discard":()=>askConfirm("Discard the unsaved take? This cannot be undone.",()=>dispatch({type:"capture-discard"})),
+ "cap-delete":()=>askConfirm("Delete the saved take? This cannot be undone.",()=>dispatch({type:"capture-delete"})),
+ "cap-unknown":()=>dispatch({type:"capture",to:"unknown"}),
+ "cap-perm":()=>dispatch({type:"capture-permission",value:S.capture.permission==="denied"?"granted":"denied"}),
+ "cap-quota":()=>dispatch({type:"capture-quota"}),
+ "place-start":()=>dispatch({type:"placement",stage:"doing"}),
+ "place-skip":()=>dispatch({type:"nav",route:"home",tab:"today"}),
+ "place-done":()=>dispatch({type:"placement",stage:"done"}),
+ "place-reset":()=>dispatch({type:"placement",stage:"intro"}),
+ "cell":el=>dispatch({type:"exercise-select",string:+el.dataset.string,fret:+el.dataset.fret}),
+ "ex-check":()=>dispatch({type:"exercise-check"}),
+ "ex-equiv":()=>{dispatch({type:"exercise-select",string:3,fret:5});dispatch({type:"exercise-check"});},
+ "ex-wrong":()=>{dispatch({type:"exercise-select",string:5,fret:3});dispatch({type:"exercise-check"});},
+ "ex-reveal":()=>dispatch({type:"exercise-reveal"}),
+ "lib-filter":el=>dispatch({type:"library-filter",value:el.dataset.value}),
+ "imp-valid":()=>dispatch({type:"import",stage:"preview",kind:"valid"}),
+ "imp-warn":()=>dispatch({type:"import",stage:"preview",kind:"warn"}),
+ "imp-bad":()=>dispatch({type:"import",stage:"done",msg:"✕ Unsupported file rejected; nothing imported. Try MusicXML/ABC or the manual card."}),
+ "imp-manual":()=>dispatch({type:"import",stage:"manual"}),
+ "imp-confirm":()=>dispatch({type:"import-confirm"}),
+ "imp-cancel":()=>dispatch({type:"import",stage:"done",msg:"Import cancelled; library unchanged."}),
+ "imp-reset":()=>dispatch({type:"import",stage:"choose"}),
+ "tuner-string":el=>dispatch({type:"tuner-string",string:+el.dataset.string}),
+ "tuner-ref":()=>dispatch({type:"tuner-ref"}),
+ "tuner-perm":()=>dispatch({type:"tuner-permission",value:S.tuner.permission==="denied"?"granted":"denied"}),
+ "band-anchor":()=>dispatch({type:"band-mode",mode:"anchor"}),
+ "band-follow":()=>dispatch({type:"band-mode",mode:"follow"}),
+ "band-role":()=>dispatch({type:"band-role",role:S.band.role==="rhythm"?"lead":"rhythm"}),
+ "band-drop":()=>dispatch({type:"band-phase",phase:S.band.mode==="anchor"?(S.band.phase==="dropout"?"re-entered":"dropout"):(S.band.phase==="hold"?"resync":"hold")}),
+ "band-cue":()=>dispatch({type:"band-phase",phase:S.band.mode==="follow"?"resync":"cued"}),
+ "theory-deg":()=>{document.getElementById("theoryOut").textContent="G major degrees: G=1 A=2 B=3 C=4 D=5 E=6 F♯=7.";},
+ "groove-tap":()=>{document.getElementById("grooveOut").textContent="Tap registered (simulated): offset +12 ms vs grid — calibration example only.";},
+ "style-search":()=>{const q=document.getElementById("styleQ").value;document.getElementById("styleOut").textContent="Results for “"+q+"”: original prompts matching technique/genre; no protected material.";},
+ "comp-note":el=>dispatch({type:"composer-select",index:+el.dataset.index}),
+ "comp-dur":el=>dispatch({type:"composer-dur",dur:+el.dataset.dur}),
+ "comp-voice":()=>dispatch({type:"composer-voice"}),
+ "comp-undo":()=>dispatch({type:"composer-undo"}),
+ "comp-save":()=>dispatch({type:"composer-save"}),
+ "comp-reopen":()=>dispatch({type:"composer-reopen"}),
+ "arr-a":()=>dispatch({type:"arrange",variant:"A"}),"arr-b":()=>dispatch({type:"arrange",variant:"B"}),
+ "arr-apply":()=>dispatch({type:"arrange-apply"}),"arr-cancel":()=>dispatch({type:"arrange-cancel"}),
+ "proj-restore":()=>dispatch({type:"settings",msg:"Restore preview: v2 differs in 1 note duration. Confirm in Settings → Restore.",collision:true}),
+ "proj-export":()=>dispatch({type:"settings",msg:"Export prepared (simulated): MusicXML + MIDI + PDF; takes excluded."}),
+ "print-go":()=>window.print(),
+ "packet-send":()=>dispatch({type:"packet",value:"sent"}),
+ "packet-accept":()=>dispatch({type:"packet",value:"accepted"}),
+ "packet-decline":()=>dispatch({type:"packet",value:"declined"}),
+ "set-backup":()=>dispatch({type:"settings",msg:"Backup written (simulated). Takes excluded by default."}),
+ "set-restore":()=>dispatch({type:"settings",msg:"Restore preview loaded; collision check below.",collision:true}),
+ "set-delete":()=>askConfirm("Delete ALL local data? This cannot be undone.",()=>dispatch({type:"settings",msg:"All local data deleted (simulated).",collision:false})),
+ "set-keep":()=>dispatch({type:"settings",msg:"Kept current v3; restore discarded.",collision:false}),
+ "set-replace":()=>dispatch({type:"settings",msg:"Replaced with v2 after preview (simulated).",collision:false}),
+ "confirm-yes":()=>{const action=confirmAction;confirmAction=null;document.getElementById("confirmDlg").close();if(action)action();},
+ "confirm-no":()=>{document.getElementById("confirmDlg").close();confirmAction=null;},
+ "run-assert":()=>{assertionResults=runAssertions();render();},
+ "reset-state":()=>{S=initialState();assertionResults=[];render(true);},
+ "scenario":el=>{const keep=S.prefs;S=initialState();S.prefs=keep;SCENARIOS[el.dataset.j](S);S.tab=PARENT_TAB[S.route];S.msg="Scenario "+el.dataset.j+" initialized.";render(true);},
+ "harness-route":el=>{dispatch({type:"nav",route:el.dataset.route});render(true);},
+ "search-open":openSearch,"search-close":closeSearch,
+ "search-go":el=>{closeSearch();dispatch({type:"nav",route:el.dataset.route,tab:el.dataset.tab||undefined});render(true);}
+};
+document.addEventListener("click",e=>{
+ const el=e.target.closest("[data-act]");if(!el)return;
+ const fn=ACTIONS[el.dataset.act];if(fn)fn(el);
+});
+document.addEventListener("input",e=>{if(e.target.dataset.input)reduce(S,{type:"import-field",key:e.target.dataset.input,value:e.target.value});});
+document.addEventListener("change",e=>{
+ if(e.target.dataset.change==="goal")dispatch({type:"goal",value:e.target.value});
+});
+document.addEventListener("keydown",e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openSearch();return;}
+ if(e.key==="Escape"){if(document.getElementById("confirmDlg").open)return;const ov=document.getElementById("searchOverlay");if(!ov.hidden){closeSearch();return;}dispatch({type:"stop"});return;}
+ if(e.key==="Tab"&&!document.getElementById("searchOverlay").hidden){
+ const nodes=[...document.getElementById("searchBox").querySelectorAll("input,button:not([disabled])")];
+ const first=nodes[0],last=nodes[nodes.length-1];
+ if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+ else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+ return;
+ }
+ if(e.key===" "&&e.target===document.body){e.preventDefault();dispatch(S.task.playing?{type:"pause"}:{type:"play"});}
+ if((e.key==="Enter"||e.key===" ")&&e.target.classList&&e.target.classList.contains("fretcell")){
+  e.preventDefault();dispatch({type:"exercise-select",string:+e.target.dataset.string,fret:+e.target.dataset.fret});}
+});
+const SEARCH_INDEX=[...TABS.map(t=>({label:t[1]+" tab",route:t[2],tab:t[0]})),
+ ...ROUTE_MAP.map(r=>({label:r[0]+" "+r[1],route:r[2],tab:PARENT_TAB[r[2]]})),
+ {label:"Guided task",route:"guided",tab:"today"},{label:"C4 exercise",route:"exercise",tab:"learn"},
+ {label:"Score reader",route:"score",tab:"play"},{label:"Print preview",route:"print",tab:"create"}];
+function openSearch(){if(!document.getElementById("searchOverlay").hidden)return;lastFocus=document.activeElement;const ov=document.getElementById("searchOverlay");ov.hidden=false;
+ const inp=document.getElementById("searchInput");inp.value="";renderSearch("");inp.focus();}
+function closeSearch(){document.getElementById("searchOverlay").hidden=true;if(lastFocus&&lastFocus.isConnected)lastFocus.focus();else document.getElementById("main").focus();lastFocus=null;}
+function renderSearch(q){
+ const hits=SEARCH_INDEX.filter(x=>x.label.toLowerCase().includes(q.toLowerCase())).slice(0,12);
+ document.getElementById("searchResults").innerHTML=hits.length?hits.map(x=>'<button data-act="search-go" data-route="'+x.route+'" data-tab="'+(x.tab||"")+'">'+esc(x.label)+" → "+x.route+"</button>").join(""):"<p>No matches.</p>";
+}
+document.getElementById("searchInput").addEventListener("input",e=>renderSearch(e.target.value));
+document.getElementById("searchInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter"){const first=document.querySelector("#searchResults button");if(first)first.click();}
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){reduce(S,{type:"stop"});render();}});
+document.getElementById("confirmDlg").addEventListener("cancel",()=>{confirmAction=null;});
+render();
+assertionResults=runAssertions();
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+pitch=fret arithmetic all events; melody measure 1 sums to 4 beats; melody measure 2 sums to 4 beats; bass measure 1 sums to 4 beats; bass measure 2 sums to 4 beats; tie same pitch; C4 positions exact; no simultaneous same-string conflict; save while idle rejected; record denied → denied state; save after deny rejected; record→listen silent transition rejected; record→stop→save valid path; Follow descriptor never says Anchor; Follow has no fixed grade; Back returns Home; theme/200% retains measure+loop+draft; Stop halts, loop pref retained, UI stopped; Next advances step; all app/transport buttons bound or disabled (20 checked); route map covers F22–F47 + L1–L5 (31); scenarios J01–J18 defined
+PASS all original 22 assertions with nonzero button count
+PASS record revoke stops capture and restore never resumes
+PASS global stop creates unsaved take, clears playback/reference
+PASS saved take separate and no overwrite; explicit delete enables second take
+PASS quota failure retains unsaved; discard explicitly clears
+PASS navigation away from capture retains partial take
+PASS listening revoke and stop do not create take
+PASS pause mid count-in preserves pending beats
+PASS four beat count-in, position does not move during 8 half ticks
+PASS pause live score and resume without count-in
+PASS replay after end resets exact head
+PASS loop wraps with same measure and beat
+PASS live tempo re-arms half-beat timer and tick does not replace DOM
+PASS Follow rejects dropout and switches hold/resync only
+PASS all mapped and scenario routes have real parent tab
+PASS all 19 unique screen templates contain action IDs in actual ACTIONS table
+PASS D5 pitch is equal at both arrangement positions
+PASS staff cursor exact onset and whole note no stem, distinct rests
+PASS composer starts with rests and complete per-voice totals; incomplete draft warning; reopen exact
+PASS manual card retains typed values; escaped HTML; no fake score
+PASS valid and warning previews differ; cancel adds nothing
+PASS held library row has no Open action
+PASS cue-free rehearsal no unsupported unseen assessment claim
+PASS active pressed selector explicitly overrides primary text color
+Total independently exercised groups: 24
