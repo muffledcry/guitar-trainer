@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guitar Trainer — Score &amp; Stage (Round 5R1 prototype)</title>
+<style>
+:root{
+ --bg:#FBF8F1;--surface:#FFFFFF;--surface2:#F1EBDD;--ink:#171410;--muted:#5F5540;
+ --accent:#9E2F16;--onaccent:#FFFFFF;--gold:#765B10;--line:#C9BBA0;--border:#5F5540;
+ --good:#3F5A1E;--goodbg:#E4EAD2;--warn:#7A5410;--warnbg:#F3E3BC;--bad:#8F1F10;--badbg:#F6DCD2;
+ --focus:#9E2F16;--sel:#F3E3BC;
+}
+html[data-theme="dark"]{
+ --bg:#16120E;--surface:#211B14;--surface2:#2C241A;--ink:#F5EDDC;--muted:#C4B294;
+ --accent:#E88A5A;--onaccent:#1E1408;--gold:#D9B45C;--line:#5A4A33;--border:#C4B294;
+ --good:#A9BC6B;--goodbg:#2C3418;--warn:#E0B45C;--warnbg:#3A2C10;--bad:#E88A6A;--badbg:#3A1C10;
+ --focus:#E0B45C;--sel:#3A2C10;
+}
+html.hc{--bg:#FFFFFF;--surface:#FFFFFF;--surface2:#FFFFFF;--ink:#000000;--muted:#1A1A1A;--accent:#7A1E08;--onaccent:#FFFFFF;--gold:#4A3800;--line:#000000;--border:#000000;--focus:#7A1E08;--sel:#F3E3BC}
+html[data-theme="dark"].hc{--bg:#000000;--surface:#000000;--surface2:#141414;--ink:#FFFFFF;--muted:#F0E6D2;--accent:#FFB27A;--onaccent:#000000;--gold:#FFD97A;--line:#FFFFFF;--border:#FFFFFF;--focus:#FFD97A;--sel:#3A2C10}
+*{box-sizing:border-box}
+html{font-size:16px}html.big{font-size:32px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,Archivo,system-ui,sans-serif;line-height:1.45}
+h1,h2,h3,.serif{font-family:Fraunces,"Source Serif 4",Georgia,serif}
+button,input,select,textarea{font:inherit;color:var(--ink)}
+button{min-height:48px;min-width:48px;padding:.55rem .9rem;background:var(--surface);border:2px solid var(--border);border-radius:6px;cursor:pointer}
+button:hover{background:var(--surface2)}
+button.primary{background:var(--accent);color:var(--onaccent);border-color:var(--accent);font-weight:700}
+button[aria-pressed="true"],button[aria-current="page"]{background:var(--sel);color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;box-shadow:inset 0 0 0 2px var(--border)}
+button:disabled{opacity:.45;cursor:not-allowed;text-decoration:line-through}
+:focus-visible{outline:4px solid var(--focus);outline-offset:2px}
+::selection{background:var(--sel);color:var(--ink)}
+a{color:var(--accent)}
+.num{font-variant-numeric:tabular-nums}
+#app{max-width:1400px;margin:0 auto;padding:0 .75rem 1rem;min-width:0}
+body{min-height:100dvh;display:flex;flex-direction:column} #app{width:100%;flex:1}
+header.top{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;padding:.6rem 0;border-bottom:3px double var(--border)}
+.brand{font-size:1.35rem;font-weight:700;letter-spacing:.01em}
+.brand-mark{width:1.2em;height:1.2em;color:var(--accent);vertical-align:-.21em;margin-right:.35em}.brand small{display:block;font-size:.72rem;font-family:Archivo,system-ui,sans-serif;color:var(--muted);font-weight:400}
+nav.tabs{display:flex;gap:.35rem;flex-wrap:wrap;margin:.6rem 0}
+nav.tabs button{flex:1 1 18%;min-width:56px}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:1rem;min-width:0}
+.card h2{margin-top:0}
+.muted{color:var(--muted)} .small{font-size:.85rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:.75rem}
+.pill{display:inline-block;padding:.15rem .55rem;border-radius:999px;background:var(--surface2);color:var(--gold);border:1px solid var(--border);font-size:.82rem;font-weight:600}
+.pill.good{background:var(--goodbg);color:var(--good)} .pill.warn{background:var(--warnbg);color:var(--warn)} .pill.bad{background:var(--badbg);color:var(--bad)}
+#transport{position:sticky;bottom:0;max-height:40dvh;overflow:auto;background:var(--surface);border-top:3px solid var(--border);padding:.45rem .6rem;z-index:40}
+#transport .row{justify-content:center} #transport .transport-primary{position:sticky;top:0;background:var(--surface);z-index:1;padding-bottom:.25rem} #transport .transport-primary .status{flex:1 1 9em;min-width:0;overflow-wrap:anywhere}
+#transport button{min-height:56px;font-size:1rem}
+#stopBtn{background:var(--badbg);color:var(--bad);font-weight:800;border-color:var(--bad)}
+.status{font-weight:600}
+table{border-collapse:collapse;width:100%;overflow-wrap:anywhere} .card{overflow-wrap:anywhere}th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top}
+svg.music{width:100%;height:auto;background:var(--surface);color:var(--ink)}
+svg .music-glyph{font-family:"Noto Music","Bravura","Segoe UI Symbol",serif}
+svg .staffline,svg .tabline{stroke:var(--ink);stroke-width:1.2}
+svg .notehead{fill:var(--ink)} svg .stem{stroke:var(--ink);stroke-width:1.6}
+svg .cursor{fill:var(--accent);opacity:.85;pointer-events:none}
+svg .hollow{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+svg .answerLayer,svg .selection-mark{pointer-events:none}
+svg text{fill:var(--ink);font-family:Archivo,system-ui,sans-serif}
+svg .fretcell{fill:var(--surface2);stroke:var(--border);stroke-width:1.5;cursor:pointer}
+svg .fretcell:focus{outline:none;stroke:var(--focus);stroke-width:4}
+svg .marker{fill:none;stroke:var(--good);stroke-width:3.5}
+svg .wrongmark{stroke:var(--bad);stroke-width:3.5}
+input[type=text],select,textarea{background:var(--surface);border:2px solid var(--border);border-radius:6px;padding:.5rem;min-height:48px;max-width:100%}
+label{font-weight:600}
+#harnessToggle{position:fixed;top:.5rem;right:.5rem;z-index:60;background:var(--warnbg);color:var(--warn);font-weight:700}
+#harness{position:fixed;top:0;right:0;bottom:0;width:min(480px,100vw);overflow:auto;background:var(--surface2);border-left:3px solid var(--border);z-index:55;padding:3.5rem .8rem 1rem}
+#harness[hidden]{display:none}
+#harness button{min-height:40px;padding:.3rem .55rem;font-size:.85rem}
+#searchOverlay{position:fixed;inset:0;background:rgba(23,20,16,.55);z-index:70;display:flex;align-items:flex-start;justify-content:center;padding-top:8vh}
+#searchOverlay[hidden]{display:none}
+#searchBox{background:var(--surface);border:3px solid var(--border);border-radius:10px;padding:1rem;width:min(560px,94vw);max-height:80vh;overflow:auto}
+#searchBox button{display:block;width:100%;text-align:left;margin:.25rem 0}
+dialog{border:3px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);max-width:min(480px,94vw)}
+.specimen{font-size:1.6rem}
+@media (min-width:900px){
+ main{grid-template-columns:minmax(0,2.2fr) minmax(260px,1fr)}
+ main>.wide{grid-column:1/-1}
+}
+@media (max-width:480px){
+ nav.tabs button{flex:1 1 30%}
+ .brand{font-size:1.1rem}
+ #transport button{padding:.45rem .5rem}
+}
+@media (max-height:480px) and (orientation:landscape){
+ #app{padding-bottom:1rem}
+ #transport{padding:.25rem .4rem} #transport button{min-height:48px}
+ header.top{padding:.25rem 0} .brand small{display:none}
+ main{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+}
+@media (min-width:560px) and (max-width:760px) and (min-height:560px){ /* square-ish */
+ main{grid-template-columns:minmax(0,1fr)}
+}
+body.foldsim #app{max-width:760px;border-left:6px dashed var(--gold);border-right:6px dashed var(--gold)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+html.rm *{transition:none!important;animation:none!important}
+
+/* Round 4: musical hierarchy — content dominant, chrome quiet */
+.card{border-top:3px solid var(--line)}
+.card.hero{border-top:6px solid var(--accent);padding:1.2rem}
+.card.hero h2{font-size:1.7rem;margin:.1rem 0 .4rem}
+.eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:.72rem;font-weight:700;color:var(--gold)}
+svg.music{border:1px solid var(--line);border-radius:8px;padding:.4rem}
+.musicwrap{background:var(--surface2);border-radius:10px;padding:.6rem;margin:.6rem 0}
+button.quiet{border-color:var(--line);min-height:48px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:.6rem}
+.choices button{text-align:left;padding:.8rem}
+.bigphrase{font-size:1.5rem;line-height:1.5}
+.notation-wrap{overflow:auto;max-width:100%;padding:.25rem}.notation-wrap svg{min-width:300px}.board-wrap{overflow:auto;max-width:100%}.board-wrap svg{min-width:var(--board-width)}.board-choice{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem}.board-choice label{display:grid;gap:.25rem}button.quiet{border-color:var(--border)}
+table.rubric td:first-child{font-weight:700}
+@media (min-width:700px) and (max-width:899px){main{grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr)}main>.wide{grid-column:1/-1}}
+@media (min-width:1100px){main{grid-template-columns:minmax(0,2.6fr) minmax(300px,1fr)} .card.hero h2{font-size:2rem} body{font-size:1.0625rem}}
+@media print{
+ #transport,#harness,#harnessToggle,nav.tabs,header.top .row{display:none!important}
+ html,html[data-theme="dark"],html.hc,html[data-theme="dark"].hc{--bg:#fff;--surface:#fff;--surface2:#fff;--ink:#000;--muted:#000;--line:#000;--border:#000;--accent:#000;--gold:#000}
+ body{background:#fff;color:#000;display:block} .card{border-color:#000} svg .cursor{display:none}
+}
+
+/* Round 5: music-first performance mode + material states */
+.perform-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+.perform-main{background:var(--surface);border:1px solid var(--line);border-top:6px solid var(--accent);border-radius:10px;padding:1rem;min-width:0}
+.perform-main .phase{font-family:Fraunces,Georgia,serif;font-size:1.45rem;margin:.1rem 0}
+.perform-main .musicwrap{padding:.8rem}
+.perform-main svg.music{border:none;background:transparent}
+html[data-theme="dark"] .perform-main{background:var(--surface2)}
+html[data-theme="dark"] .perform-main .musicwrap{background:var(--bg)}
+.onehand{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}
+.onehand button{flex:1 1 5.2rem;min-height:64px;font-size:1.05rem;font-weight:700}
+.onehand .stop{background:var(--badbg);color:var(--bad);border-color:var(--bad);font-weight:800}
+.rail{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:1rem;min-width:0}
+.rail h3{margin:.2rem 0 .5rem}.rail dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem .7rem;margin:.4rem 0}
+.rail dt{font-weight:700;color:var(--gold)}.rail dd{margin:0}
+.panel{border:2px dashed var(--border);border-radius:10px;padding:.8rem;margin-top:.7rem;background:var(--surface2)}
+.pathnodes{display:grid;gap:.6rem}.node{border:2px solid var(--border);border-radius:10px;padding:.8rem;background:var(--surface);text-align:left;width:100%}
+.node[aria-pressed="true"]{background:var(--sel)}
+.chiprow{display:flex;flex-wrap:wrap;gap:.45rem}
+.zoomwrap{overflow:auto}.zoomwrap>div{min-width:320px}
+
+body.performance #app{max-width:1500px}
+body.performance .top .row,body.performance nav.tabs,body.performance #crumb{display:none}
+body.performance .top{border-bottom:1px solid var(--line)}
+body.performance .top .brand small{display:none}
+body.performance .perform-wrap{gap:.8rem}
+body.performance #transport .row{gap:.35rem}
+body.performance #transport button{min-height:56px}
+body.performance #transport .transport-primary{padding:.2rem 0}
+body.performance #transport .transport-primary .status{flex:1 1 10em}
+body.performance #transport{border-top:1px solid var(--border)}
+body.performance .perform-main{border-top:1px solid var(--border);padding:.85rem}
+body.performance .rail{display:none}
+body.performance .rail.open{display:block}
+body.performance .zoomwrap>div{min-width:0}
+body.performance .zoomwrap svg{display:block;padding:0;max-width:none}
+body.performance .compact-score{display:block}
+body.performance .wide-score{display:none}
+body.performance .compact-score[data-measure="1"] [data-slice="2"],body.performance .compact-score[data-measure="2"] [data-slice="1"]{display:none}
+@media(min-width:1000px) and (min-height:481px){body.performance .wide-score{display:block}body.performance .compact-score{display:none}}
+body.performance .performance-top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+body.performance .phase{font-size:1.15rem}
+body.performance .musicwrap{padding:.15rem;margin:.4rem 0}
+body.performance .rail dt{font-size:.9rem}
+body.performance summary{min-height:48px;padding:.5rem;cursor:pointer}
+body.performance .performance-footer-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35rem}
+body.performance .performance-footer-controls button{min-width:48px;padding:.35rem .2rem;font-size:.9rem}
+body.performance #harnessToggle{display:none}
+@media(min-width:1000px) and (min-height:481px){body.performance .rail{display:block}}
+@media(max-width:380px){body.performance .performance-footer-controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-height:480px) and (orientation:landscape){body.performance .perform-main{padding:.35rem}body.performance .performance-top{gap:.25rem}body.performance .perform-main .phase{font-size:1rem}body.performance #transport button{min-height:48px}body.performance .rail{display:none}body.performance .rail.open{display:block}}
+
+table .held{color:var(--bad);font-weight:700}
+@media (min-width:1000px){.perform-wrap{grid-template-columns:minmax(0,2.7fr) minmax(300px,1fr)}}
+@media (max-height:480px) and (orientation:landscape){.perform-main{padding:.55rem}.perform-main .phase{font-size:1.1rem}.onehand button{min-height:52px}.rail{display:none}.rail.open{display:block}}
+@media print{.onehand,.panel{display:none!important}}
+</style>
+</head>
+<body>
+<button id="harnessToggle" data-act="harness" aria-expanded="false">⚙ Review harness</button>
+<div id="app" aria-label="Guitar Trainer prototype application viewport">
+ <header class="top">
+  <div class="brand serif"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2V30M16 2V30M20 2V30" stroke="currentColor" fill="none"/></svg>Score &amp; Stage<small>Guitar Trainer · Round 5R1 synthetic prototype — simulated audio/capture, no real mic</small></div>
+  <div class="row" role="group" aria-label="Appearance and access">
+   <button data-act="theme" aria-pressed="false" id="themeBtn">Dark stage</button>
+   <button data-act="hc" aria-pressed="false" id="hcBtn">High contrast</button>
+   <button data-act="big" aria-pressed="false" id="bigBtn">200% text</button>
+   <button data-act="rm" aria-pressed="false" id="rmBtn">Reduced motion</button>
+   <button data-act="search-open">Search Ctrl-K</button>
+  </div>
+ </header>
+ <nav class="tabs" aria-label="Primary" id="tabs"></nav>
+ <div class="row"><button data-act="back" id="backBtn">← Back</button><span class="muted small" id="crumb"></span></div>
+ <main id="main" tabindex="-1"></main>
+</div>
+<div id="transport" role="region" aria-label="Persistent practice transport"></div>
+<aside id="harness" hidden aria-label="Review and test harness (outside app viewport)"></aside>
+<div id="searchOverlay" hidden><div id="searchBox" role="dialog" aria-modal="true" aria-label="Search destinations">
+ <label for="searchInput">Search screens &amp; routes</label>
+ <input type="text" id="searchInput" autocomplete="off" placeholder="Type: tuner, F40, band…">
+ <div id="searchResults"></div>
+ <button data-act="search-close">Close (Esc)</button>
+</div></div>
+<dialog id="confirmDlg"><p id="confirmText"></p><div class="row">
+ <button data-act="confirm-yes" class="primary">Confirm</button><button data-act="confirm-no">Cancel</button></div></dialog>
+<script>
+"use strict";
+/* ============ Canonical music dataset (single source of truth) ============
+   Convention: staff shows SOUNDING pitch (MIDI), explicitly labeled in UI.
+   Standard tuning string->open MIDI: 1:e4=64 2:B3=59 3:G3=55 4:D3=50 5:A2=45 6:E2=40.
+   Original 2-measure fixture, 4/4, key G. Onset/duration in rational beats. */
+const TUNING={1:64,2:59,3:55,4:50,5:45,6:40};
+const STRING_NAME={1:"e4",2:"B3",3:"G3",4:"D3",5:"A2",6:"E2"};
+const EVENTS=[
+ {id:"m1",voice:"melody",measure:1,onset:0,  dur:1,  midi:67,name:"G4",string:1,fret:3},
+ {id:"m2",voice:"melody",measure:1,onset:1,  dur:1,  midi:71,name:"B4",string:1,fret:7},
+ {id:"m3",voice:"melody",measure:1,onset:2,  dur:1.5,midi:74,name:"D5",string:1,fret:10},
+ {id:"m4",voice:"melody",measure:1,onset:3.5,dur:0.5,midi:null,name:"rest",string:null,fret:null},
+ {id:"b1",voice:"bass",  measure:1,onset:0,  dur:2,  midi:43,name:"G2",string:6,fret:3},
+ {id:"b2",voice:"bass",  measure:1,onset:2,  dur:2,  midi:50,name:"D3",string:4,fret:0},
+ {id:"m5",voice:"melody",measure:2,onset:4,  dur:1,  midi:null,name:"rest",string:null,fret:null},
+ {id:"m6",voice:"melody",measure:2,onset:5,  dur:2,  midi:60,name:"C4",string:2,fret:1,tieTo:"m7"},
+ {id:"m7",voice:"melody",measure:2,onset:7,  dur:1,  midi:60,name:"C4",string:2,fret:1,tieFrom:"m6"},
+ {id:"b3",voice:"bass",  measure:2,onset:4,  dur:4,  midi:48,name:"C3",string:5,fret:3}
+];
+const C4_CORRECT=[{string:2,fret:1},{string:3,fret:5}]; /* B3+1=60, G3+5=60; A2+3=48=C3 wrong octave */
+
+const TUNINGS={standard:{label:"Standard EADGBE",off:{1:0,2:0,3:0,4:0,5:0,6:0}},
+ dropD:{label:"Drop D",off:{1:0,2:0,3:0,4:0,5:0,6:-2}},
+ openG:{label:"Open G",off:{1:-2,2:0,3:0,4:0,5:-2,6:-2}},
+ dadgad:{label:"DADGAD",off:{1:-2,2:-2,3:0,4:0,5:0,6:-2}},
+ openD:{label:"Open D",off:{1:-2,2:-2,3:-1,4:0,5:0,6:-2}},
+ halfDown:{label:"Half-step down",off:{1:-1,2:-1,3:-1,4:-1,5:-1,6:-1}}};
+function profileMap(st){return {...TUNINGS,...Object.fromEntries(st.r5.savedTunings.map(p=>[p.id,p]))};}
+function tuningInfo(st){return profileMap(st)[st.profile.tuning];}
+function openMidi(st,string){return TUNING[string]+tuningInfo(st).off[string];}
+function cellMidi(st,string,fret){return openMidi(st,string)+st.profile.capo+fret;}
+function validCell(st,string,fret){return Number.isInteger(string)&&string>=1&&string<=6&&Number.isInteger(fret)&&fret>=0&&fret<=st.profile.frets;}
+function resetBoard(st,msg){st.exercise.selected=null;st.exercise.revealed=false;st.exercise.feedback=msg;}
+function pitchName(midi){const n=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];return n[((midi%12)+12)%12]+(Math.floor(midi/12)-1);}
+function c4Cells(st){const out=[];for(let str=1;str<=6;str++)for(let f=0;f<=st.profile.frets;f++)if(cellMidi(st,str,f)===60)out.push({string:str,fret:f});return out;}
+const EAR_QS=[{prompt:"Two tones: E4, then a higher tone. Name the interval.",sim:"Simulated playback: E4 → A4 (no real audio).",options:["Minor 3rd","Perfect 4th","Perfect 5th"],answer:1,why:"E4→A4 is five semitones: a perfect fourth."},
+{prompt:"A three-note chord sounds. Major or minor quality?",sim:"Simulated playback: C–E♭–G arpeggio (no real audio).",options:["Major","Minor","Diminished"],answer:1,why:"C–E♭–G has a minor third (3 semitones): minor quality."}];
+const TRANSFER_PHRASE=[{name:"E4",string:1,fret:0,dur:1},{name:"F♯4",string:1,fret:2,dur:1},{name:"A4",string:1,fret:5,dur:1},{name:"F♯4",string:1,fret:2,dur:1}];
+const SIGHT_PHRASE=[{name:"D4",string:2,fret:3},{name:"F♯4",string:1,fret:2},{name:"A4",string:1,fret:5},{name:"B4",string:1,fret:7},{name:"A4",string:1,fret:5},{name:"F♯4",string:1,fret:2}].map(n=>({...n,dur:1}));
+function readNotation(notes,beats,cues){
+ const W=560,x0=140,spacing=(W-x0-36)/notes.length;let svg="";
+ for(let i=0;i<5;i++)svg+='<line class="staffline" x1="20" x2="540" y1="'+(44+i*12)+'" y2="'+(44+i*12)+'"/>';
+ svg+='<text x="25" y="94" class="music-glyph" font-size="36">𝄞</text><text x="59" y="44" font-size="21">♯</text><text x="76" y="62" font-size="21">♯</text><text x="99" y="62" font-size="20">'+beats+'</text><text x="99" y="87" font-size="20">4</text>';
+ notes.forEach((n,i)=>{let x=x0+i*spacing;let y=92-((Number(n.name.at(-1))*7+DIA[n.name[0]])-(4*7+DIA.E))*6;
+  if(i&&i%beats===0)svg+='<line class="staffline" x1="'+(x-spacing/2)+'" x2="'+(x-spacing/2)+'" y1="44" y2="92"/>';
+  if(y>=104)for(let ly=104;ly<=y;ly+=12)svg+='<line class="staffline" x1="'+(x-11)+'" x2="'+(x+11)+'" y1="'+ly+'" y2="'+ly+'"/>';
+  svg+='<ellipse class="notehead" cx="'+x+'" cy="'+y+'" rx="7.5" ry="5" transform="rotate(-18 '+x+' '+y+')"/><line class="stem" x1="'+(x+7)+'" x2="'+(x+7)+'" y1="'+y+'" y2="'+(y-31)+'"/>';
+  if(cues>0)svg+='<text x="'+x+'" y="122" text-anchor="middle" font-size="14">'+n.name+'</text>';
+  if(cues>1)svg+='<text x="'+x+'" y="143" text-anchor="middle" font-size="12">s'+n.string+' f'+n.fret+'</text>';
+ });
+ svg+='<line class="staffline" x1="540" x2="540" y1="44" y2="92"/>';
+ return '<div class="notation-wrap"><svg class="music" viewBox="0 0 '+W+' 154" role="img" aria-label="Original sounding-pitch treble notation, D major, '+beats+'/4, '+notes.length+' quarter notes'+(cues?" with cues":"; pitch answers withheld")+'">'+svg+'</svg></div>';
+}
+const LESSONS=[{"id":"lesson_01_open_strings","tier":"BEGINNER","title":"Open Strings & Treble Staff","number":1},{"id":"lesson_02_natural_notes","tier":"BEGINNER","title":"Natural Notes in Open Position","number":2},{"id":"lesson_rh_foundations","tier":"BEGINNER","title":"Right-Hand Setup & Clean Attacks","focus":"Technique","number":3},{"id":"lesson_read_top_strings","tier":"BEGINNER","title":"Read the First Two Strings","focus":"Sight-reading","number":4},{"id":"lesson_pulse_rests","tier":"BEGINNER","title":"Pulse, Quarter Notes, Half Notes & Rests","focus":"Rhythm","number":5},{"id":"lesson_ear_direction","tier":"BEGINNER","title":"Ear: Higher, Lower & Same","focus":"Ear training","number":6},{"id":"lesson_accidentals","tier":"BEGINNER","title":"Accidentals & Chromatic Steps","focus":"Sight-reading","number":7},{"id":"lesson_read_open_register","tier":"BEGINNER","title":"Read Open-Position Bass & Treble","focus":"Sight-reading","number":8},{"id":"lesson_steady_eighths","tier":"BEGINNER","title":"Steady Eighth Notes & Alternate Attacks","focus":"Rhythm","number":9},{"id":"lesson_03_open_chords","tier":"BEGINNER","title":"Essential Open Major & Minor Chords","number":10},{"id":"lesson_16_rhythm_subdivisions","tier":"BEGINNER","title":"Rhythm, Strumming & Subdivisions","number":11},{"id":"lesson_15_power_chords_palm_muting","tier":"BEGINNER","title":"Power Chords & Palm Muting","number":12},{"id":"lesson_04_octaves_unisons","tier":"EARLY_INTERMEDIATE","title":"Octaves & Unisons Across Strings","number":13},{"id":"lesson_ear_intervals","tier":"EARLY_INTERMEDIATE","title":"Ear: Seconds, Thirds, Fifths & Octaves","focus":"Ear training","number":14},{"id":"lesson_string_crossing","tier":"EARLY_INTERMEDIATE","title":"Adjacent Strings & String Skips","focus":"Technique","number":15},{"id":"lesson_05_key_signatures","tier":"EARLY_INTERMEDIATE","title":"Major Scale & Key Signatures","number":16},{"id":"lesson_read_g_f","tier":"EARLY_INTERMEDIATE","title":"Sight Read in G Major & F Major","focus":"Sight-reading","number":17},{"id":"lesson_eighth_rests","tier":"EARLY_INTERMEDIATE","title":"Eighth Rests & Offbeat Attacks","focus":"Rhythm","number":18},{"id":"lesson_relative_minor","tier":"EARLY_INTERMEDIATE","title":"Relative Keys & Natural Minor","focus":"Theory","number":19},{"id":"lesson_ear_major_minor","tier":"EARLY_INTERMEDIATE","title":"Ear: Major & Minor Triads","focus":"Ear training","number":20},{"id":"lesson_arpeggio_basics","tier":"EARLY_INTERMEDIATE","title":"Arpeggios: Bass, Index, Middle, Ring","focus":"Technique","number":21},{"id":"lesson_06_pentatonic_blues","tier":"EARLY_INTERMEDIATE","title":"Minor Pentatonic & Blues Box 1","number":22},{"id":"lesson_17_triads_inversions","tier":"EARLY_INTERMEDIATE","title":"Triads & Inversions on Top Strings","number":23},{"id":"lesson_18_legato_techniques","tier":"EARLY_INTERMEDIATE","title":"Hammer-Ons, Pull-Offs & Slides","number":24},{"id":"lesson_position_shifts","tier":"EARLY_INTERMEDIATE","title":"Sight Read With a Position Shift","focus":"Sight-reading","number":25},{"id":"lesson_07_caged_chords","tier":"INTERMEDIATE","title":"All 5 CAGED Major Chord Positions","number":26},{"id":"lesson_08_caged_scales","tier":"INTERMEDIATE","title":"All 5 CAGED Scale Positions","number":27},{"id":"lesson_dotted_tied","tier":"INTERMEDIATE","title":"Dotted Notes, Ties & Anticipation","focus":"Rhythm","number":28},{"id":"lesson_09_progressions_in_position","tier":"INTERMEDIATE","title":"Playing Progressions in One Position","number":29},{"id":"lesson_ear_inversions","tier":"INTERMEDIATE","title":"Ear: Triad Inversions","focus":"Ear training","number":30},{"id":"lesson_independent_bass","tier":"INTERMEDIATE","title":"Alternating Bass & Independent Melody","focus":"Technique","number":31},{"id":"lesson_19_bends_double_stops","tier":"INTERMEDIATE","title":"String Bending, Vibrato & Double-Stops","number":32},{"id":"lesson_20_alternate_tunings","tier":"INTERMEDIATE","title":"Alternate Tunings: Drop D & DADGAD","number":33},{"id":"lesson_dadgad_drone","tier":"INTERMEDIATE","title":"DADGAD Drones & Modal Melody","focus":"Theory","number":34},{"id":"lesson_read_minor","tier":"INTERMEDIATE","title":"Sight Read Minor & Moving Registers","focus":"Sight-reading","number":35},{"id":"lesson_chord_melody_intro","tier":"INTERMEDIATE","title":"Chord Melody: Bass and Treble Conversation","focus":"Integration","number":36},{"id":"lesson_10_seventh_chords","tier":"ADVANCED","title":"Seventh Chords (maj7, 7, m7)","number":37},{"id":"lesson_extended_harmony","tier":"ADVANCED","title":"Diminished, Augmented & Suspended Triads","focus":"Theory","number":38},{"id":"lesson_ear_sevenths","tier":"ADVANCED","title":"Ear: Dominant, Major & Minor Sevenths","focus":"Ear training","number":39},{"id":"lesson_11_modes","tier":"ADVANCED","title":"Modes: Dorian, Lydian & Mixolydian","number":40},{"id":"lesson_advanced_arpeggio_crossings","tier":"ADVANCED","title":"Wide Arpeggio Crossings & Articulation","focus":"Technique","number":41},{"id":"lesson_sixteenths","tier":"ADVANCED","title":"Sixteenths, Accents & Syncopation","focus":"Rhythm","number":42},{"id":"lesson_compound_meter","tier":"ADVANCED","title":"Compound Meter & Triplet Feel","focus":"Rhythm","number":43},{"id":"lesson_12_jazz_251","tier":"ADVANCED","title":"Jazz ii7 – V7 – Imaj7 Voice Leading","number":44},{"id":"lesson_read_guide_tones","tier":"ADVANCED","title":"Read Chromatic Guide-Tone Lines","focus":"Sight-reading","number":45},{"id":"lesson_21_phrygian_dominant","tier":"ADVANCED","title":"Phrygian Dominant & Exotic Colors","number":46},{"id":"lesson_22_modal_interchange","tier":"ADVANCED","title":"Modal Interchange & Borrowed Chords","number":47},{"id":"lesson_ear_transcription","tier":"ADVANCED","title":"Ear: Transcribe a Short Phrase","focus":"Ear training","number":48},{"id":"lesson_13_three_nps","tier":"MASTERY","title":"3-Notes-Per-String Full-Neck Fluency","number":49},{"id":"lesson_23_arpeggios_chord_tones","tier":"MASTERY","title":"Arpeggios & Chord-Tone Soloing","number":50},{"id":"lesson_counterpoint","tier":"MASTERY","title":"Independent Voices & Counterpoint","focus":"Technique","number":51},{"id":"lesson_24_odd_meters_ear_mastery","tier":"MASTERY","title":"Odd Meters & Ear-Driven Fluency","number":52},{"id":"lesson_odd_meter_etude","tier":"MASTERY","title":"Irregular Meter Etude: 5/4 & 7/8","focus":"Rhythm","number":53},{"id":"lesson_ear_harmonic_function","tier":"MASTERY","title":"Ear: Harmonic Function & Resolution","focus":"Ear training","number":54},{"id":"lesson_transposition_reading","tier":"MASTERY","title":"Sight Read & Transpose on Demand","focus":"Sight-reading","number":55},{"id":"lesson_14_random_mastery","tier":"MASTERY","title":"Random Key & Sight-Reading Mastery","number":56},{"id":"lesson_chord_melody_advanced","tier":"MASTERY","title":"Chord Melody & Harmonic Substitution","focus":"Integration","number":57},{"id":"lesson_capstone","tier":"MASTERY","title":"Capstone: Read, Hear, Arrange & Perform","focus":"Integration","number":58}];
+
+/* ============ Typed state model + reducer ============ */
+const STYLE_PROFILES=[{"id":"jonny_greenwood","name":"Jonny Greenwood","era":"Radiohead · The Smile","summary":"Blends angular chromaticism, modal tension, classical orchestration, and ferocious rhythmic attack into unmistakable art-rock guitar architecture.","tip":"Practice alternating a clean, hypnotic Dorian arpeggio in 7/8 with sudden, tightly palm-muted chromatic stabs."},{"id":"khn_de_poitrine","name":"Khn de Poitrine","era":"Angine de Poitrine (Quebec)","summary":"Pioneers 'dada pythago-cubist mantra-rock' using a custom microtonal double-neck guitar/bass, live looping, and hypnotic non-Western interval cells.","tip":"Load E Phrygian Dominant below and practice tight, repeating 5- and 7-note cells—adding subtle quarter-tone micro-bends on the F (b2) and G# (3)."},{"id":"the_edge","name":"The Edge","era":"U2","summary":"Turns minimalist upper-register triads and synchronized dotted-eighth delay into towering, shimmering rhythmic landscapes.","tip":"Hold a Dsus2 or Cadd9 voicing on the top 4 strings and arpeggiate steady eighth notes cleanly at 110–126 BPM."},{"id":"ani_difranco","name":"Ani DiFranco","era":"Righteous Babe · Solo Folk-Punk","summary":"Reinvents acoustic guitar as a ferocious, funk-driven percussion-and-harmony instrument powered by dozens of alternate tunings.","tip":"Switch to DADGAD tuning and slide simple 2-finger shapes up the D and G strings while letting the outer strings drone."},{"id":"jimi_hendrix","name":"Jimi Hendrix","era":"The Jimi Hendrix Experience · Band of Gypsys","summary":"Fused R&B double-stop chord-melody with psychedelic blues-rock fire, turning rhythm and lead guitar into a single living voice.","tip":"Grab an E-shape barre or thumb-over major chord and practice hammering on the major 2nd and 4th degrees on the G and B strings."},{"id":"nile_rodgers","name":"Nile Rodgers","era":"Chic · Bowie · Daft Punk","summary":"Master of 'chucking'—relentless 16th-note right-hand funk rhythm paired with razor-sharp upper-neck jazz-funk triads and 7th voicings.","tip":"Select Mid-Neck or Upper-Neck in Progressions and keep your right hand moving in steady 16th notes while muting between accents."},{"id":"robert_fripp","name":"Robert Fripp","era":"King Crimson","summary":"Precision-engineered cross-picking, angular wide-interval counterpoint, and symmetrical scales that redefined progressive rock guitar.","tip":"Practice 3-Notes-Per-String Harmonic Minor patterns slowly at 65 BPM with strict down-up alternate picking and zero tension."},{"id":"joni_mitchell","name":"Joni Mitchell","era":"Blue · Court and Spark · Hejira","summary":"Pioneered orchestral folk-jazz guitar using over 50 custom open tunings to unlock piano-like harmonic richness and shimmering bass drones.","tip":"Explore Major 7th and Add9 voicings in DADGAD and let the open strings resonate as you move two fingers up the neck."},{"id":"andres_segovia","name":"Andrés Segovia","era":"Classical · Concert guitar","summary":"Treats the nylon-string guitar as a concert instrument, with singing upper voices, controlled bass lines, and expressive changes in timbre and dynamics.","tip":"Load C major. At 60 BPM, play four freely chosen scale notes with I–M alternation; repeat quietly. Then hold a C triad and use P–I–M–A, bringing out the highest note."},{"id":"paco_de_lucia","name":"Paco de Lucía","era":"Flamenco · Flamenco-jazz fusion","summary":"A rhythmic flamenco virtuoso combining driving compás, rapid single-note lines, thumb work and harmonically adventurous ensemble playing.","tip":"At 60 BPM, play a one-octave E Phrygian scale with even I–M strokes. Separately count a soleá-style cycle of 12, marking accents on 3, 6, 8, 10 and 12; add quiet chord strums only after the pulse feels stable."},{"id":"chet_atkins","name":"Chet Atkins","era":"Country · Nashville fingerstyle","summary":"Makes one guitar sound like a small ensemble: a dependable alternating bass under light, agile melody and harmonized upper voices.","tip":"Hold a C major chord. Alternate its C and G bass notes on quarter-note beats using P. Add single treble chord tones with I and M on freely chosen upbeats; keep bass volume and tempo unchanged."},{"id":"tommy_emmanuel","name":"Tommy Emmanuel","era":"Acoustic · Contemporary fingerstyle","summary":"Expands alternating-bass fingerstyle into a dynamic solo acoustic sound, balancing percussive grooves, bass, melody, harmonics and chordal textures.","tip":"Choose a D major voicing and play eight steady bass beats. Add any two treble chord tones on offbeats. Once stable, replace one bass beat with a gentle muted-string tap; don't strike the body hard."},{"id":"elizabeth_cotten","name":"Elizabeth Cotten","era":"Folk · Piedmont blues · Cotten picking","summary":"A quietly intricate two-part fingerpicking approach combining steady alternating low notes and agile ragtime-influenced melody. Her reversed string layout put bass and melody in unusual fingers.","tip":"On a G chord, alternate the low root and fifth. Let each treble note ring while the bass changes underneath. Invent a two-bar response and keep the bass pulse uninterrupted."},{"id":"molly_tuttle","name":"Molly Tuttle","era":"Bluegrass · Acoustic flatpicking","summary":"A modern flatpicker whose precise acoustic attack and fluent string crossing connect bluegrass melody, crosspicked accompaniment, and contemporary songwriting.","tip":"Hold a G triad, choose three adjacent strings and repeat a crosspicking exercise for eight eighth notes. Alternate down/up strokes; count continuously even as the three-note pattern moves against the four-beat measure."},{"id":"wes_montgomery","name":"Wes Montgomery","era":"Jazz · Hard bop · Octave melody","summary":"Warm thumb-plucked melody, smoothly swinging single-note lines and octave doubling that expands a tune into fuller chordal textures.","tip":"Choose a few notes from A Dorian. Play them first as single notes, then as octave pairs (for example, string 5 fret 3 and string 3 fret 5). Swing gently and check the two sounded pitches are an octave apart."},{"id":"django_reinhardt","name":"Django Reinhardt","era":"Jazz manouche · Swing","summary":"A highly articulate swing approach built around arpeggio shapes, confident melodic leaps and chromatic decoration of changing harmony.","tip":"Play a G major arpeggio slowly, then add a chromatic approach to any chord tone. Keep the extra note short and resolve it clearly; alternate with four crisp rhythm-chord strokes."},{"id":"joe_pass","name":"Joe Pass","era":"Jazz · Solo chord melody","summary":"Integrates melody, bass and changing chord voicings so the guitar can function as a self-contained jazz trio, without sacrificing clear improvised phrasing.","tip":"Load Dm7, then explore G7 and Cmaj7. Move between voicings with minimal motion. Add a slow bass note before each change, and create a new single-note response using only the next chord's tones."},{"id":"joao_gilberto","name":"João Gilberto","era":"Brazilian · Bossa nova","summary":"Condenses samba's rhythmic interplay into understated nylon-string accompaniment, contrasting a dependable bass pulse with soft syncopated chord attacks.","tip":"Hold Cmaj7. Play a thumb bass note on beats 1 and 3 of a slow 4/4 bar. Experiment with two quiet chord plucks on other subdivisions, then change to Dm7 without disrupting the bass pulse."},{"id":"bb_king","name":"B.B. King","era":"Blues · Electric lead guitar","summary":"Economical, singer-like electric guitar phrasing. Precisely judged bends, expressive vibrato and deliberately placed silence make individual notes speak.","tip":"At 60 BPM choose only three A minor pentatonic pitches. Play a two-beat question and leave two beats of silence; answer with a newly invented rhythm. Check a whole-tone bend against the fret two semitones higher."},{"id":"bonnie_raitt","name":"Bonnie Raitt","era":"Blues · Soul · Slide guitar","summary":"A lyrical slide voice that moves between blues, soul and roots music, combining accurately pitched glides with space, dynamics and song-sensitive responses.","tip":"Tune to the displayed open G pitches. On one string, slide gently toward the 5th, 7th and 12th fret one at a time; stop accurately at each target and let unrelated strings remain silent. Retune before using normal fretted lessons."},{"id":"john_lee_hooker","name":"John Lee Hooker","era":"Electric blues · Boogie","summary":"Blues built from a deep, repeated drone and insistent pulse, where small rhythmic changes and call-and-response matter more than elaborate chord changes.","tip":"In open G, sound the open fifth string on each beat for one measure. Keep that pulse while adding brief responses from the loaded blues scale on a higher string. Invent different rhythms each pass."},{"id":"sister_rosetta_tharpe","name":"Sister Rosetta Tharpe","era":"Gospel · Early electric rock and blues","summary":"Brings gospel melody and jubilation to a sharply articulated electric swing, with energetic vocal responses and confident blues-inflected single-note playing.","tip":"Use E major pentatonic. Hum a short phrase of your own, then answer on the guitar with different pitches from the same scale. Alternate the responses with crisp E7 chord attacks on the beat."},{"id":"mark_knopfler","name":"Mark Knopfler","era":"Roots rock · Dire Straits","summary":"A highly dynamic electric fingerstyle voice blending country, blues and folk with concise fills, snappy attacks and rounded melodic passages.","tip":"Pick any three notes in D minor pentatonic with P, I and M. Alternate soft and accented attacks, then add a two-string pinch from a nearby Dm chord. Keep the pattern original and avoid unnecessary anchoring tension."},{"id":"eddie_van_halen","name":"Eddie Van Halen","era":"Hard rock · Lead technique","summary":"A rhythmically playful hard-rock vocabulary in which fluid legato, two-hand tapping, harmonics and expressive pitch movement work with sharply defined chord attacks.","tip":"In the loaded half-step-down tuning, choose three chord tones on one string from the displayed scale. Pick the lowest, hammer the middle and gently tap the highest; release cleanly. Change the pitches and rhythm yourself."},{"id":"tony_iommi","name":"Tony Iommi","era":"Heavy metal · Black Sabbath","summary":"Heavy, suspenseful guitar writing that draws on blues and darker intervals, using contrasting open and stopped sounds, detuning and dramatic rhythmic space.","tip":"Load Eb blues and select any three fretted notes near the low root. Alternate a long ringing note, a rest, and two short muted notes. Then transpose your own pattern, retaining the rhythmic contrast."},{"id":"james_hetfield","name":"James Hetfield","era":"Thrash metal · Metallica rhythm guitar","summary":"Precision-oriented heavy rhythm guitar where tight right-hand damping, forceful attack and subdivided accents lock the guitar to the drums.","tip":"At a comfortable 65 BPM, play eighth-note downstrokes on a low E5 chord. Choose a different accent in each bar, release the palm mute for that accent, and stop if your wrist tightens. Increase tempo gradually."}];
+const CAPTURE_NEXT={ /* status -> allowed next statuses (guarded; anything else rejected) */
+ idle:["listening","recording","denied","unknown"],
+ listening:["idle","denied","unknown"],
+ recording:["unsavedTake","denied"],
+ unsavedTake:["saved"],
+ saved:["idle","listening","recording"],
+ denied:["idle"], unknown:["idle"]
+};
+function initialState(){return {
+ route:"home",tab:"today",stack:[],
+ goal:"Fingerstyle independence",budget:15,goalSaved:false,
+ task:{step:0,measure:1,beat:0,playing:false,countIn:0,tempo:72,loop:false,loopA:1,loopB:2,cue:true,done:false,paused:false,cueFreeRun:false,completedCueFree:false},
+ band:{mode:"anchor",phase:"waiting",role:"rhythm"},
+ capture:{status:"idle",permission:"granted",take:null,savedTake:null,nextId:1,quotaFull:false,msg:"Idle. No capture (simulated)."},
+ placement:{stage:"intro",answers:0,level:null},
+ exercise:{selected:null,feedback:"",revealed:false},
+ composer:{notes:EVENTS.map(e=>clone(e)),sel:0,undo:[],saved:null,msg:""},
+ arrange:{variant:"A",applied:false,msg:""},
+ importFlow:{stage:"choose",kind:null,title:"My song (private)",key:"G",msg:"",items:[]},
+ library:{filter:"all",query:""},
+ tuner:{string:6,cents:-8,ref:false,permission:"granted"},
+ review:{packet:"none",msg:""},
+ settings:{msg:"",collision:false},
+ prefs:{theme:"light",hc:false,big:false,rm:false,left:false,fold:false},
+ evidence:[
+  {kind:"self-check",scope:"C4 positions, frets 0–5",result:"1 correct (simulated L0 example, not verified)"},
+  {kind:"simulated-listen",scope:"monophonic onset, measure 2",result:"abstained — couldn't distinguish (simulated)"},
+  {kind:"delayed-transfer",scope:"unseen variant, due tomorrow",result:"pending"}],
+ ear:{q:0,played:false,choice:null,feedback:"",revealed:false,results:[]},
+ sight:{cue:2,attempted:false,feedback:"",attemptCue:null},
+ transfer:{stage:"ready",evidence:"pending",feedback:""},
+ capstone:{ratings:{},done:false,rehearsed:false,feedback:""},
+ fingering:{sel:"A"},
+ finger:{mode:"fingerstyle"},
+ profile:{tuning:"standard",capo:0,frets:5,instrumentFrets:24},style:{query:"",selected:null},
+ sets:{genre:"all",assigned:null,feedback:""},
+ progression:{step:0,done:[]},
+ item:{id:null},
+ exportFlow:{stage:"preview",version:3,feedback:""},
+
+ r5:{panel:false,zoom:1,measureSel:1,voiceMute:{melody:false,bass:false},solo:null,
+  pathNode:"n2",planStep:0,journal:[],journalDraft:"",journalMsg:"",
+  drill:"interval",drillMsg:"",rep:{level:"all",genre:"all",tech:"all",prov:"all"},repMsg:"",
+  tuneEdit:{open:false,name:"My tuning",notes:{6:40,5:45,4:50,3:55,2:59,1:64},error:""},savedTunings:[],nextTuningId:1,tabMode:"hold",
+  phraseSel:"A",techLevel:1,dose:4,smallHands:false,pattern:{bass:"root-fifth",treble:"PIMA"},
+  harmonyStep:0,grooveGroup:"3+3+2",tradeBar:0,tradeRole:"you",
+  recital:{},takes:[{id:"take-A",label:"Morning take (simulated)",owner:"you",sel:true},{id:"take-B",label:"Evening take (simulated)",owner:"you",sel:false}],takeMsg:"",
+  projectMsg:"",delayed:"unavailable",portfolioMsg:""},
+ msg:""
+};}
+let S=initialState();
+let lastRejection="";
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function captureTo(st,next){
+ const cur=st.capture.status;
+ if(!(CAPTURE_NEXT[cur]||[]).includes(next)){lastRejection="capture "+cur+"→"+next+" rejected";st.capture.msg="✕ Invalid transition "+cur+" → "+next+" rejected. State unchanged.";return false;}
+ st.capture.status=next;return true;
+}
+function bandDescriptor(st){ /* derived from single source of truth */
+ const b=st.band;
+ return b.mode==="anchor"
+  ? "Anchor · fixed tempo "+st.task.tempo+" BPM · dropout objective · phase: "+b.phase+" · role: "+b.role
+  : "Follow · band follows you · lock/hold/resync · NO fixed timing grade · phase: "+b.phase+" · role: "+b.role;
+}
+function transportDescriptor(st){
+ const t=st.task;
+ if(t.countIn>0&&t.playing)return "Count-in "+Math.ceil(t.countIn/2)+" (simulated beats)";
+ return (t.playing?"Playing":t.done?"Ended":t.paused?"Paused":"Stopped")+" · measure "+t.measure+" · beat "+(Math.floor(t.beat%4)+1)+" · "+t.tempo+" BPM"+(t.loop?" · loop m"+t.loopA+"–"+t.loopB+" configured":"")+" · "+(st.band.mode==="anchor"?"Anchor":"Follow");
+}
+const PARENT_TAB={home:"today",guided:"today",learn:"learn",placement:"learn",exercise:"learn",technique:"learn",theory:"learn",groove:"learn",style:"learn",lessons:"learn",play:"play",score:"play",import:"play",tuner:"play",band:"play",create:"create",composer:"create",arrange:"create",projects:"create",print:"create",progress:"progress",review:"progress",settings:"progress",ear:"learn",sight:"learn",transfer:"learn",capstone:"progress",fingering:"learn",fingerstyle:"learn",sets:"play",progression:"create",item:"play",export:"create",perform:"today",path:"learn",drills:"learn",repertoire:"play",tuning:"play",phrase:"learn",recital:"play",portfolio:"progress"};
+function navigate(st,route,tab){ if(!Object.hasOwn(PARENT_TAB,route))return; if(st.route!==route){if(st.task.playing&&st.task.cueFreeRun)st.task.cueFreeRun=false;stopCapture(st,"Left capture screen.");st.stack.push({route:st.route,tab:st.tab});} st.route=route; st.tab=PARENT_TAB[route]; }
+function stopCapture(st,reason){
+ const c=st.capture;
+ if(c.status==="recording"){c.status="unsavedTake";c.take={id:"take-"+c.nextId++,secs:null};c.msg=reason+" Unsaved take (simulated; duration unavailable). Save or discard explicitly."; }
+ else if(c.status==="listening"){c.status="idle";c.msg=reason+" Nothing stored.";}
+}
+function abortCapturePermission(st){
+ const c=st.capture;
+ if(c.status==="recording"||c.status==="listening"){c.status="denied";c.msg="Permission revoked; capture stopped (simulated). No new take retained.";}
+}
+function reduce(st,a){
+ lastRejection="";
+ switch(a.type){
+  case "nav": navigate(st,a.route,a.tab); break;
+  case "back": {const p=st.stack.pop(); if(p){stopCapture(st,"Left capture screen.");st.route=p.route;st.tab=p.tab;} break;}
+  case "goal": st.goal=a.value; st.goalSaved=false; break;
+  case "goal-save": st.goalSaved=true; st.msg="Goal saved: "+st.goal+" · "+st.budget+" min/day."; break;
+  case "budget": st.budget=Math.max(5,Math.min(60,st.budget+a.delta)); break;
+  case "play": {const t=st.task;if(t.playing)break;
+    fitLoop(st);if(t.done){t.beat=t.loop?(t.loopA-1)*4:0;t.measure=Math.floor(t.beat/4)+1;t.done=false;}
+    if(!t.paused){t.countIn=8;t.cueFreeRun=t.step===3&&!t.cue&&t.beat===0&&!t.loop;t.completedCueFree=false;}
+    t.paused=false;t.playing=true;break;}
+  case "pause": if(st.task.playing){st.task.playing=false;st.task.paused=true;} break;
+  case "stop": st.task.cueFreeRun=false;st.task.playing=false; st.task.countIn=0; st.task.paused=false; stopCapture(st,"Stopped immediately."); st.tuner.ref=false; st.msg="Stopped immediately. Loop preference "+(st.task.loop?"retained":"off")+". Position held at measure "+st.task.measure+"."; break;
+  case "tick": { const t=st.task; if(!t.playing)break;
+    if(t.countIn>0){t.countIn--;break;}
+    t.beat+=0.5; const total=8;
+    if(t.loop){const lo=(t.loopA-1)*4,hi=t.loopB*4; if(t.beat>=hi||t.beat<lo)t.beat=lo;}
+    else if(t.beat>=total){t.beat=total-0.5;t.playing=false;t.done=true;t.completedCueFree=t.cueFreeRun&&!t.cue&&t.step===3;t.cueFreeRun=false;}
+    t.measure=Math.min(2,Math.floor(t.beat/4)+1); break;}
+  case "tempo": st.task.tempo=Math.max(40,Math.min(160,st.task.tempo+a.delta)); break;
+  case "loop": st.task.loop=!st.task.loop;st.task.cueFreeRun=false;st.task.completedCueFree=false;fitLoop(st);break;
+  case "next": st.task.step=Math.min(3,st.task.step+1); st.task.cue=st.task.step<3; st.task.beat=0;st.task.measure=1;st.task.done=false;st.task.cueFreeRun=false;st.task.completedCueFree=false;st.task.paused=false;st.task.playing=false;st.task.countIn=0;fitLoop(st);
+    st.msg=["Isolate the bottleneck.","Tempo ladder: +4 BPM when clean.","Rejoin the full phrase.","Cue-free rehearsal; distinct unseen transfer task available in Learn."][st.task.step]; break;
+  case "cue": st.task.cue=!st.task.cue;st.task.cueFreeRun=false; break;
+  case "band-mode": st.band.mode=a.mode; st.band.phase=a.mode==="anchor"?"waiting":"waiting"; break;
+  case "band-phase": if((st.band.mode==="anchor"?["waiting","dropout","re-entered","cued"]:["waiting","locked","hold","resync"]).includes(a.phase))st.band.phase=a.phase; break;
+  case "band-role": st.band.role=a.role; break;
+  case "capture": { const c=st.capture;
+    if(a.to==="listening"&&c.permission==="denied"){captureTo(st,"denied");c.msg="Microphone denied (simulated). No-mic path: reference tone + self-check.";break;}
+    if(a.to==="recording"&&c.permission==="denied"){captureTo(st,"denied");c.msg="Recording denied (simulated). Nothing captured.";break;}
+    if((a.to==="recording"||a.to==="listening")&&c.status==="unsavedTake"){lastRejection="unsaved take must be resolved";c.msg="Save or discard your unsaved take first.";break;}
+    if(a.to==="recording"&&c.savedTake){lastRejection="saved take exists";c.msg="Delete the existing saved take explicitly before recording another in this one-slot prototype.";break;}
+    if(a.to==="saved"){ if(c.status!=="unsavedTake"||!c.take){lastRejection="save without unsavedTake rejected";c.msg="✕ Save rejected: no unsaved take exists.";break;}
+      if(c.quotaFull){c.msg="✕ Save blocked: storage quota full (simulated). Discard or delete a take first.";break;} }
+    if(captureTo(st,a.to)){
+      if(a.to==="recording")c.msg="Recording… (simulated, foreground only). Stop to review the take.";
+      if(a.to==="listening")c.msg="Listening transiently (simulated L0 example, not verified). Nothing stored.";
+      if(a.to==="unsavedTake"){c.take={id:"take-"+c.nextId++,secs:12};c.msg="Unsaved take ready. Save, discard, or delete — no silent transitions.";}
+      if(a.to==="saved"){c.savedTake=c.take;c.take=null;c.msg="Take saved in this simulated session; backup exclusion is a design requirement.";}
+      if(a.to==="idle"){if(c.take){c.status="unsavedTake";c.msg="Unsaved take retained; save or discard explicitly.";}else c.msg="Idle. No capture (simulated).";}
+      if(a.to==="unknown")c.msg="Couldn't distinguish (simulated abstention). Use reference/self-check.";
+      if(a.to==="denied")c.msg="Permission denied (simulated). No-mic equivalent available.";
+    } break;}
+  case "capture-permission": st.capture.permission=a.value; if(a.value==="denied")abortCapturePermission(st);else if(st.capture.status==="denied"){st.capture.status="idle";st.capture.msg="Permission restored. Capture remains stopped.";} break;
+  case "capture-discard": if(st.capture.status==="unsavedTake"&&st.capture.take){st.capture.take=null;st.capture.status="idle";st.capture.msg="Unsaved take discarded.";} break;
+  case "capture-delete": if(st.capture.savedTake&&!(["recording","listening"].includes(st.capture.status))){st.capture.savedTake=null;if(st.capture.status==="saved")st.capture.status="idle";st.capture.msg="Saved take deleted.";} break;
+  case "capture-stop": stopCapture(st,"Capture stopped.");break;
+  case "capture-quota": st.capture.quotaFull=!st.capture.quotaFull; break;
+  case "placement": st.placement.stage=a.stage; if(a.stage==="done"){st.placement.level="Provisional: intermediate — prerequisite gap: barre-chord transitions (strict readiness not claimed).";} break;
+  case "exercise-select": if(validCell(st,a.string,a.fret)){st.exercise.selected={string:a.string,fret:a.fret};st.exercise.feedback="";} break;
+  case "exercise-check": { const sel=st.exercise.selected;
+    if(!sel||!validCell(st,sel.string,sel.fret)){st.exercise.feedback="Select a visible fretboard cell first.";break;}
+    const midi=cellMidi(st,sel.string,sel.fret);
+    if(midi===60)st.exercise.feedback="✓ Correct — C4 position (string "+sel.string+", fret "+sel.fret+", MIDI 60) under "+tuningInfo(st).label+", capo "+st.profile.capo+".";
+    else if(midi===48)st.exercise.feedback="✕ Wrong octave — that's C3 (MIDI 48), not C4. Same letter, one octave low.";
+    else st.exercise.feedback="✕ Not C4 — that cell sounds "+pitchName(midi)+" (MIDI "+midi+"). Try again or reveal."; break;}
+  case "exercise-reveal": st.exercise.revealed=!st.exercise.revealed; break;
+  case "composer-select": if(Number.isInteger(a.index)&&a.index>=0&&a.index<st.composer.notes.length)st.composer.sel=a.index;break;
+  case "composer-insert": {const c=st.composer,ref=c.notes[c.sel];if(!ref||c.notes.length>=64||!["note","rest"].includes(a.kind))break;
+    const midi=a.kind==="rest"?null:a.midi;if(midi!==null&&(!Number.isInteger(midi)||midi<40||midi>88))break;
+    c.undo.push(clone(c.notes));const id="draft-"+(c.serial=(c.serial||0)+1);c.notes.splice(c.sel+1,0,{id,name:midi===null?"rest":pitchName(midi),midi,string:null,fret:null,measure:ref.measure,voice:ref.voice,dur:1,onset:ref.onset+ref.dur});c.sel++;retimeDraft(c.notes);c.msg="Inserted "+(a.kind==="rest"?"quarter rest":"quarter note")+" in selected voice/measure; draft only.";break;}
+  case "composer-remove": {const c=st.composer;if(c.notes.length<=1)break;c.undo.push(clone(c.notes));const [removed]=c.notes.splice(c.sel,1);for(const n of c.notes){if(n.tieTo===removed.id)delete n.tieTo;if(n.tieFrom===removed.id)delete n.tieFrom;}c.sel=Math.min(c.sel,c.notes.length-1);retimeDraft(c.notes);c.msg="Removed selected event from draft.";break;}
+  case "composer-dur": {const c=st.composer;c.undo.push(clone(c.notes));c.notes[c.sel].dur=a.dur;retimeDraft(c.notes);c.msg="Duration set to "+a.dur+" beats. Measure sum check below.";break;}
+  case "composer-voice": {const c=st.composer;c.undo.push(clone(c.notes));const n=c.notes[c.sel];n.voice=n.voice==="melody"?"bass":"melody";retimeDraft(c.notes);c.msg=n.name+" moved to "+n.voice+" voice.";break;}
+  case "composer-undo": {const c=st.composer;const prev=c.undo.pop();if(prev){c.notes=prev;c.sel=Math.min(c.sel,c.notes.length-1);c.msg="Undone.";}else c.msg="Nothing to undo.";break;}
+  case "composer-save": st.composer.saved=clone(st.composer.notes); st.composer.msg="Draft saved in this simulated session. "+(draftComplete(st.composer.notes)?"All voice/measure duration totals are 4 beats; full notation validation still required.":"Incomplete measure/voice totals; not ready for playback or export.")+" Reopen restores this draft."; break;
+  case "composer-reopen": if(st.composer.saved){st.composer.notes=clone(st.composer.saved);st.composer.sel=Math.min(st.composer.sel,st.composer.notes.length-1);st.composer.msg="Reopened saved draft.";}else st.composer.msg="No saved draft yet."; break;
+  case "arrange": st.arrange.variant=a.variant; break;
+  case "arrange-apply": st.arrange.applied=true; st.arrange.msg="Variant "+st.arrange.variant+" selected in simulated derivative preview; original immutable. Actual derivative storage/export pending."; break;
+  case "arrange-cancel": st.arrange.applied=false; st.arrange.msg="Cancelled — original unchanged."; break;
+  case "import": {const f=st.importFlow;f.stage=a.stage;f.msg=a.msg||"";if(a.kind)f.kind=a.kind;break;}
+  case "import-field": if(a.key==="title"||a.key==="key")st.importFlow[a.key]=a.value;break;
+  case "import-confirm": {const f=st.importFlow;if(f.stage==="manual"){
+    if(!f.title.trim()||!f.key.trim()){f.msg="Title and key required.";break;}
+    f.items.push({title:f.title.trim(),key:f.key.trim(),kind:"manual"});f.msg="Manual practice card saved locally (simulated). No score data imported.";
+    }else if(f.stage==="preview"&&["valid","warn"].includes(f.kind)){
+    f.items.push({title:f.kind==="valid"?"MusicXML fixture":"ABC fixture",kind:f.kind});f.msg="Private fixture added to library (simulated). "+(f.kind==="warn"?"Conversion warning retained.":"No conversion warnings.");
+    }else break;f.stage="done";break;}
+  case "library-filter": st.library.filter=a.value; break;
+  case "tuner-string": st.tuner.string=a.string; st.tuner.cents=[-8,3,-14,6,-2,11][a.string-1]; break;
+  case "tuner-ref": st.tuner.ref=!st.tuner.ref; break;
+  case "tuner-permission": st.tuner.permission=a.value; break;
+  case "packet": st.review.packet=a.value; st.review.msg=a.value==="sent"?"PracticePacket prepared locally (PDF+JSON+selected take fields). Optional — no teacher required, no grade uplift.":a.value==="accepted"?"Suggestion accepted into plan.":"Suggestion declined; plan unchanged."; break;
+  case "settings": st.settings.msg=a.msg; if(a.collision!==undefined)st.settings.collision=a.collision; break;
+  case "ear-play": st.ear.played=true; if(st.ear.choice===null)st.ear.feedback=""; break;
+  case "ear-choice": {const e=st.ear; if(!e.played||!Number.isInteger(a.index)||a.index<0||a.index>=EAR_QS[e.q].options.length||e.choice!==null){break;}
+    e.choice=a.index; const q=EAR_QS[e.q];
+    e.feedback=a.index===q.answer?"✓ Correct. "+q.why:"✕ Not quite. "+q.why;
+    if(!e.results[e.q])e.results[e.q]=a.index===q.answer?"simulated choice matched":"simulated choice did not match"; break;}
+  case "ear-next": if(st.ear.choice===null||st.ear.q>=EAR_QS.length-1)break;st.ear.q++; st.ear.played=false; st.ear.choice=null; st.ear.feedback=""; st.ear.revealed=false; break;
+  case "ear-reveal": if(st.ear.choice===null){st.ear.feedback="Attempt an answer before reveal.";}else st.ear.revealed=true; break;
+  case "sight-cue": st.sight.cue=Math.max(0,st.sight.cue-1);st.sight.attempted=false;st.sight.attemptCue=null;st.sight.feedback="";break;
+  case "sight-cue-reset": st.sight.cue=2; st.sight.attempted=false; st.sight.attemptCue=null;st.sight.feedback=""; break;
+  case "sight-attempt": st.sight.attempted=true;st.sight.attemptCue=st.sight.cue;st.sight.feedback=st.sight.cue===0?"Self-reported cue-free attempt; this is familiar practice, not verified reading or transfer.":"Self-reported attempt at cue level "+st.sight.cue+". Fade cues and retry; same material is rehearsal.";break;
+  case "transfer-start": if(st.transfer.stage!=="ready")break;st.transfer.stage="playing"; st.transfer.feedback="Cue-free notation and distinct original contour from the practice phrase — this is not rehearsal of the same material."; break;
+  case "transfer-finish": {const tr=st.transfer;if(tr.stage!=="playing"||!["now","delayed"].includes(a.when))break;tr.stage="done";
+    tr.evidence=a.when==="delayed"?"delayed-transfer (simulated session; real delay not elapsed)":"transfer (same-session, unseen content)";
+    tr.feedback="Recorded as "+tr.evidence+". Familiarity with the practice phrase is tracked separately and never relabeled as transfer.";
+    st.evidence.push({kind:tr.evidence,scope:"E–F♯–A phrase, cue-free notation",result:"self-reported attempt (simulated, not assessed)"}); break;}
+  case "capstone-rehearsed": if(!st.capstone.done&&st.task.step===3&&!st.task.cue&&st.task.done&&st.task.completedCueFree){st.capstone.rehearsed=true;st.capstone.feedback="Simulated cue-free rehearsal completed.";}else st.capstone.feedback="Finish step 4 cue-free with loop disabled first.";break;
+  case "capstone-rate": if(!st.capstone.done&&["tempo","accuracy","cuefree","musicality"].includes(a.criterion)&&["not yet","developing","secure"].includes(a.value))st.capstone.ratings[a.criterion]=a.value;break;
+  case "capstone-finish": {const c=st.capstone; const need=["tempo","accuracy","cuefree","musicality"];
+    if(c.done)break;
+    if(!c.rehearsed||st.transfer.stage!=="done"){c.feedback="Complete the simulated cue-free rehearsal and transfer attempt first.";break;}
+    if(need.every(k=>c.ratings[k])){c.done=true;const secure=need.every(k=>c.ratings[k]==="secure");
+     c.feedback=secure?"Self-review complete — all criteria self-rated secure. Not independently verified; real delayed assessment pending.":"Self-review complete — continue practising the criteria below secure. No mastery claim.";
+     st.evidence.push({kind:"capstone self-review (simulated)",scope:"four criteria; learner report",result:need.map(k=>k+": "+c.ratings[k]).join("; ")+"; not independently verified"});}
+    else c.feedback="Rate every criterion first ("+need.filter(k=>!c.ratings[k]).join(", ")+")."; break;}
+  case "fingering": st.fingering.sel=a.value; break;
+  case "finger-mode": st.finger.mode=a.value; break;
+  case "profile-tuning": if(Object.hasOwn(profileMap(st),a.value)){st.profile.tuning=a.value;st.tuner.ref=false;resetBoard(st,"Tuning changed — board recomputed. Find C4 again.");}break;
+  case "profile-capo": st.profile.capo=Math.max(0,Math.min(7,st.profile.capo+a.delta));st.profile.frets=Math.min(st.profile.frets,st.profile.instrumentFrets-st.profile.capo);resetBoard(st,"Capo changed — sounding pitches recomputed.");break;
+  case "profile-frets": if(Number.isInteger(a.value)&&a.value>=1&&a.value<=st.profile.instrumentFrets-st.profile.capo){st.profile.frets=a.value;resetBoard(st,"Practice range changed.");}break;
+  case "profile-instrument": if([12,15,19,21,22,24].includes(a.value)){st.profile.instrumentFrets=a.value;st.profile.frets=Math.min(st.profile.frets,a.value-st.profile.capo);resetBoard(st,"Instrument fret count changed.");}break;
+  case "sets-genre": st.sets.genre=a.value; break;
+  case "sets-assign": st.sets.assigned=a.value; st.sets.feedback="Selected set: "+a.value+" (simulated). Its practice card appears in Play; no backing track is loaded."; break;
+  case "progression-step": st.progression.step=a.value; break;
+  case "progression-done": if(!st.progression.done.includes(st.progression.step))st.progression.done.push(st.progression.step);
+    st.progression.step=Math.min(2,st.progression.step+1); break;
+  case "item-open": st.item.id=a.value; navigate(st,"item"); break;
+  case "export-stage": st.exportFlow.stage=a.value;st.exportFlow.feedback=a.msg||"";if(a.version===2)st.exportFlow.version=2;break;
+  case "composer-incomplete": {const c=st.composer;c.undo.push(clone(c.notes));c.notes[2].dur=1;retimeDraft(c.notes);c.msg="Incomplete draft loaded (simulated): melody m.1 now totals 3.5/4 — playback/export disabled until totals and validation pass.";break;}
+  case "style-query": st.style.query=a.value;st.style.selected=null;break;
+  case "style-select": if(STYLE_PROFILES.some(x=>x.id===a.value))st.style.selected=a.value;break;
+
+  case "r5-panel": st.r5.panel=!st.r5.panel; break;
+  case "r5-zoom": st.r5.zoom=Math.max(0.75,Math.min(2,+(st.r5.zoom+a.delta).toFixed(2))); break;
+  case "r5-measure": {const t=st.task;const m=Math.max(1,Math.min(2,t.measure+a.delta));seekMeasure(st,m);break;}
+  case "r5-voice": if(a.voice in st.r5.voiceMute)st.r5.voiceMute[a.voice]=!st.r5.voiceMute[a.voice]; break;
+  case "r5-solo": st.r5.solo=st.r5.solo===a.voice?null:a.voice; break;
+  case "r5-section-loop": if(![1,2].includes(a.a)||![1,2].includes(a.b)||a.a>a.b)break;st.task.loopA=a.a;st.task.loopB=a.b;st.task.loop=true;st.task.cueFreeRun=false;st.task.completedCueFree=false;st.task.done=false;fitLoop(st);st.msg="Section loop m."+a.a+"–m."+a.b+" configured (simulated playback)."; break;
+  case "r5-prev": st.task.step=Math.max(0,st.task.step-1);st.task.cue=st.task.step<3;st.task.beat=0;st.task.measure=1;st.task.done=false;st.task.playing=false;st.task.paused=false;st.task.countIn=0;st.task.cueFreeRun=false;st.task.completedCueFree=false;fitLoop(st);break;
+  case "r5-path": st.r5.pathNode=a.value; break;
+  case "r5-plan": st.r5.planStep=Math.max(0,Math.min(2,a.value)); break;
+  case "r5-journal-draft": st.r5.journalDraft=a.value;break;
+  case "r5-journal": {const txt=(a.value||"").trim();if(!txt){st.r5.journalMsg="Write something first — an empty entry records nothing.";break;}
+    st.r5.journal.push({text:txt,kind:"learner journal (self-report, not evidence)"});st.r5.journalDraft="";st.r5.journalMsg="Journal entry saved locally (simulated). Clicks alone never create evidence.";break;}
+  case "r5-drill": if(["direction","interval","chord","scale","dictation"].includes(a.value)){st.r5.drill=a.value;st.r5.drillMsg="";} break;
+  case "r5-drill-play": st.r5.drillMsg="Playback unavailable in this HTML prototype — no audio is generated and no ear evidence is recorded. Use the notation/reference path, or the real app audio engine later."; break;
+  case "r5-rep": if(a.key in st.r5.rep)st.r5.rep[a.key]=a.value; break;
+  case "r5-tune-open": st.r5.tuneEdit.open=true;st.r5.tuneEdit.error="";st.r5.tuneEdit.name="My tuning";for(let str=1;str<=6;str++)st.r5.tuneEdit.notes[str]=openMidi(st,str); break;
+  case "r5-tune-note": if(a.string>=1&&a.string<=6)st.r5.tuneEdit.notes[a.string]=Math.max(30,Math.min(76,st.r5.tuneEdit.notes[a.string]+a.delta)); break;
+  case "r5-tune-name": st.r5.tuneEdit.name=a.value; break;
+  case "r5-tune-cancel": st.r5.tuneEdit.open=false;st.r5.tuneEdit.error="";st.r5.repMsg="Tuning edit cancelled — profile unchanged."; break;
+  case "r5-tune-save": {if(!st.r5.tuneEdit.open)break;const n=st.r5.tuneEdit.notes,order=[6,5,4,3,2,1];let err="";
+    for(let i=1;i<6;i++){const d=n[order[i]]-n[order[i-1]];if(d<2||d>7)err="String "+order[i]+" must be 2–7 semitones above string "+order[i-1]+" (got "+d+").";}
+    if(order.some(str=>!Number.isInteger(n[str])||n[str]<35||n[str]>70))err="Every open string must be MIDI 35–70.";
+    if(!st.r5.tuneEdit.name.trim()||st.r5.tuneEdit.name.trim().length>40)err="Name the tuning profile (1–40 characters).";if(st.r5.savedTunings.some(p=>p.label===st.r5.tuneEdit.name.trim()+" (custom)"))err="Use a distinct tuning name; no existing profile is overwritten.";
+    if(err){st.r5.tuneEdit.error="✕ "+err;break;}
+    const off={};for(let str=1;str<=6;str++)off[str]=n[str]-TUNING[str];
+    const id="custom-"+st.r5.nextTuningId++;st.r5.savedTunings.push({id,label:st.r5.tuneEdit.name.trim()+" (custom)",off});
+    st.profile.tuning=id;st.r5.tuneEdit.open=false;st.r5.tuneEdit.error="";st.tuner.ref=false;
+    resetBoard(st,"Custom tuning saved — board and tuner recomputed.");break;}
+  case "r5-tabmode": if(["hold","remap"].includes(a.value))st.r5.tabMode=a.value; break;
+  case "r5-phrase": st.r5.phraseSel=a.value; break;
+  case "r5-tech": st.r5.techLevel=Math.max(1,Math.min(3,a.value)); break;
+  case "r5-dose": st.r5.dose=Math.max(1,Math.min(20,st.r5.dose+a.delta)); break;
+  case "r5-small": st.r5.smallHands=!st.r5.smallHands; break;
+  case "r5-pattern": if(a.part in st.r5.pattern)st.r5.pattern[a.part]=a.value; break;
+  case "r5-harmony": st.r5.harmonyStep=Math.max(0,Math.min(3,st.r5.harmonyStep+a.delta)); break;
+  case "r5-groove": st.r5.grooveGroup=a.value; break;
+  case "r5-trade": st.r5.tradeBar=(st.r5.tradeBar+1)%8;st.r5.tradeRole=st.r5.tradeBar<4?"you":"band (simulated)"; break;
+  case "r5-recital": if(["pulse","memory","expression","recovery"].includes(a.criterion))st.r5.recital[a.criterion]=a.value; break;
+  case "r5-take-sel": {const tk=st.r5.takes.find(x=>x.id===a.value);if(tk)tk.sel=!tk.sel;break;}
+  case "r5-take-own": st.r5.takeMsg="These are synthetic comparison placeholders, not recordings of you. Comparison is side-by-side self-review; no score is computed and nothing is uploaded."; break;
+  case "r5-project": st.r5.projectMsg=a.msg; break;
+  case "r5-delayed": st.r5.delayed=a.value;st.r5.portfolioMsg=a.value==="due"?"Due-state demonstration only: a real delayed unseen assessment is not scheduled or qualified in this prototype.":"Delayed assessment unavailable (simulated: not enough elapsed time / no unseen variant). Self-review is never relabeled as delayed evidence."; break;
+  case "pref": st.prefs[a.key]=a.value; break;
+ }
+ return st;
+}
+function dispatch(a){ reduce(S,a); render(); }
+
+/* ============ Music rendering from dataset ============ */
+const DIA={C:0,D:1,E:2,F:3,G:4,A:5,B:6};
+function staffY(name){ /* treble: bottom line E4 at y=110, diatonic step=6px */
+ const letter=name[0],oct=+name.slice(1);
+ const steps=(oct*7+DIA[letter])-(4*7+DIA.E);
+ return 110-steps*6;
+}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+function scoreSVG(st,onlyMeasure=null){
+ const first=onlyMeasure?(onlyMeasure-1)*4:0;
+ const W=onlyMeasure?440:720,x0=118,beatW=68;const withTab=!(["perform","guided"].includes(st.route)&&!st.task.cue);let g="";
+ g+='<rect class="cursor" data-first="'+first+'" x="'+(x0+18+(st.task.beat-first)*beatW-2)+'" y="34" width="4" height="'+(withTab?284:182)+'" aria-hidden="true"/>';
+ for(let i=0;i<5;i++)g+='<line class="staffline" x1="24" x2="'+(W-20)+'" y1="'+(62+i*12)+'" y2="'+(62+i*12)+'"/>';
+ g+='<text x="28" y="112" class="music-glyph" font-size="34">𝄞</text>';
+ g+='<text x="'+(x0-55)+'" y="'+staffY("F5")+'" font-size="20">♯</text>'; /* key G: F# top line */
+ g+='<text x="'+(x0-29)+'" y="80" font-size="17" font-weight="bold">4</text><text x="'+(x0-29)+'" y="104" font-size="17" font-weight="bold">4</text>';
+ if(!onlyMeasure)g+='<line class="staffline" x1="'+(x0+4*beatW)+'" x2="'+(x0+4*beatW)+'" y1="62" y2="110"/>';
+ if(!onlyMeasure)g+='<text x="'+(x0+4*beatW-14)+'" y="52" font-size="12">m.2</text>';
+ const tabY=s=>230+(s-1)*15;
+ if(withTab)for(let s=1;s<=6;s++)g+='<line class="tabline" x1="40" x2="'+(W-20)+'" y1="'+tabY(s)+'" y2="'+tabY(s)+'"/>';
+ if(withTab)g+='<text x="42" y="'+(tabY(3)+4)+'" font-size="13" font-weight="bold">TAB</text>';
+ for(const e of EVENTS){
+  if(onlyMeasure&&e.measure!==onlyMeasure)continue;const x=x0+(e.onset-first)*beatW+18;
+  if(e.midi===null){ g+='<text x="'+x+'" y="98" class="music-glyph" font-size="20" aria-label="'+(e.dur===0.5?"eighth rest":"quarter rest")+'">'+(e.dur===0.5?"𝄾":"𝄽")+'</text>'; continue; }
+  const y=staffY(e.name);
+  for(let ly=122;ly<=y+2;ly+=12) if(ly>110)g+='<line class="staffline" x1="'+(x-11)+'" x2="'+(x+11)+'" y1="'+ly+'" y2="'+ly+'"/>';
+  const hollow=e.dur>=2;
+  g+='<ellipse class="'+(hollow?"hollow":"notehead")+'" cx="'+x+'" cy="'+y+'" rx="'+(e.dur===4?10:8)+'" ry="5.5" transform="rotate(-18 '+x+' '+y+')"/>';
+  const stemUp=e.voice==="melody";
+  if(e.dur!==4)g+='<line class="stem" x1="'+(stemUp?x+7.5:x-7.5)+'" x2="'+(stemUp?x+7.5:x-7.5)+'" y1="'+y+'" y2="'+(stemUp?y-34:y+30)+'"/>';
+  if(e.dur===1.5)g+='<circle class="notehead" cx="'+(x+16)+'" cy="'+y+'" r="2.6"/>';
+  if(e.tieTo){const t=EVENTS.find(v=>v.id===e.tieTo);const tx=x0+(t.onset-first)*beatW+18;
+    g+='<path d="M '+x+' '+(y-12)+' Q '+((x+tx)/2)+' '+(y-26)+' '+tx+' '+(y-12)+'" fill="none" stroke="currentColor" stroke-width="1.8"/>';}
+  if(withTab)g+='<text x="'+(x-5)+'" y="'+(tabY(e.string)+5)+'" font-size="15" font-weight="bold">'+e.fret+'</text>';
+ }
+ g+='<line class="staffline" x1="'+(W-20)+'" x2="'+(W-20)+'" y1="62" y2="110"/>';
+ if(withTab&&!onlyMeasure)g+='<line class="tabline" x1="'+(x0+4*beatW)+'" x2="'+(x0+4*beatW)+'" y1="230" y2="305"/>';
+ return '<svg class="music" viewBox="0 0 '+W+' '+(withTab?330:225)+'" role="img" aria-label="Original sounding-pitch score. '+(onlyMeasure?"Measure "+onlyMeasure: "Two measures, melody and bass.")+'">'+g+'</svg>';
+}
+function eventList(){
+ return '<table><caption class="small muted">Accessible event list — same dataset as staff/TAB. Sounding pitch; string/fret exact.</caption><thead><tr><th>Event / measure</th><th>Voice</th><th>Onset (beats)</th><th>Duration</th><th>Pitch</th><th>MIDI</th><th>String/fret</th></tr></thead><tbody>'+
+ EVENTS.map(e=>'<tr><td>'+e.id+" / m."+e.measure+'</td><td>'+e.voice+'</td><td class="num">'+e.onset+'</td><td class="num">'+e.dur+'</td><td>'+e.name+(e.tieTo?" (tie →)":e.tieFrom?" (← tie)":"")+'</td><td class="num">'+(e.midi??"—")+'</td><td>'+(e.string?e.string+" ("+STRING_NAME[e.string]+") / fret "+e.fret:"—")+'</td></tr>').join("")+"</tbody></table>";
+}
+function fretboardSVG(st){
+ /* Geometry recomputed for left-hand: fret order reversed, text drawn normally (never mirrored). */
+ const left=st.prefs.left, maxF=st.profile.frets, frets=Array.from({length:maxF+1},(_,i)=>i), cellW=maxF>7?56:86,cellH=54,x0=110,y0=44;
+ const col=f=>left?(maxF-f):f;
+ let g='<text x="10" y="24" font-size="15" font-weight="bold">Find C4 (MIDI 60) — '+esc(tuningInfo(st).label)+', capo '+st.profile.capo+(left?" · left-hand layout":"")+'</text>';
+ for(const f of frets)g+='<text x="'+(x0+col(f)*cellW+cellW/2-14)+'" y="40" font-size="13">'+(f===0?"open":"fret "+f)+'</text>';
+ for(let s=1;s<=6;s++){
+  g+='<text x="8" y="'+(y0+(s-1)*cellH+28)+'" font-size="14">str '+s+" "+pitchName(cellMidi(st,s,0))+'</text>';
+  for(const f of frets){
+   const x=x0+col(f)*cellW,y=y0+(s-1)*cellH;
+   const sel=st.exercise.selected&&st.exercise.selected.string===s&&st.exercise.selected.fret===f;
+   g+='<rect class="fretcell" tabindex="-1" role="button" data-act="cell" data-string="'+s+'" data-fret="'+f+'" aria-label="string '+s+' fret '+f+'" aria-pressed="'+!!sel+'" x="'+x+'" y="'+y+'" width="'+(cellW-4)+'" height="'+(cellH-4)+'" rx="6" '+(sel?'style="stroke-width:4"':'')+'/>';
+   if(sel)g+='<circle cx="'+(x+cellW/2-2)+'" cy="'+(y+cellH/2-2)+'" r="9" class="notehead selection-mark"/>';
+  }
+ }
+ g+='<g id="answerLayer" class="answerLayer" style="visibility:'+(st.exercise.revealed?"visible":"hidden")+'" aria-hidden="'+(!st.exercise.revealed)+'">';
+ for(const c of c4Cells(st)){const x=x0+col(c.fret)*cellW,y=y0+(c.string-1)*cellH;
+  g+='<circle class="marker" cx="'+(x+cellW/2-2)+'" cy="'+(y+cellH/2-2)+'" r="17"/><text x="'+(x+8)+'" y="'+(y+16)+'" font-size="12" font-weight="bold">C4 ✓</text>';}
+ const wrong=(()=>{for(let str=1;str<=6;str++)for(let f=0;f<=maxF;f++)if(cellMidi(st,str,f)===48)return{string:str,fret:f};return null;})();
+ const wx=wrong?x0+col(wrong.fret)*cellW:-999,wy=wrong?y0+(wrong.string-1)*cellH:-999;
+ if(wrong)g+='<line class="wrongmark" x1="'+(wx+14)+'" y1="'+(wy+8)+'" x2="'+(wx+cellW-18)+'" y2="'+(wy+cellH-12)+'"/><line class="wrongmark" x1="'+(wx+cellW-18)+'" y1="'+(wy+8)+'" x2="'+(wx+14)+'" y2="'+(wy+cellH-12)+'"/><text x="'+(wx+8)+'" y="'+(wy+16)+'" font-size="12" font-weight="bold">C3 ✕</text>';
+ g+="</g>";
+ return '<div class="board-wrap" style="--board-width:'+(x0+(maxF+1)*cellW+30)+'px"><svg class="music" viewBox="0 0 '+(x0+(maxF+1)*cellW+10)+' 380" role="group" aria-label="Fretboard exercise, strings 1 to 6; keyboard: use string and fret selectors below, open to fret '+maxF+'">'+g+"</svg></div>";
+}
+
+/* ============ Screens (derived view) ============ */
+const TABS=[["today","Today","home"],["learn","Learn","learn"],["play","Play","play"],["create","Create","create"],["progress","Progress","progress"]];
+function btn(act,label,attrs){return '<button data-act="'+act+'" '+(attrs||"")+'>'+label+"</button>";}
+function navBtn(route,tab,label,cls){return '<button data-act="nav" data-route="'+route+'" data-tab="'+(tab||"")+'" '+(cls?'class="'+cls+'"':"")+'>'+label+"</button>";}
+const STEPS=["Isolate the bottleneck (m.2 C4 tie)","Tempo ladder","Rejoin full phrase","Cue-free rehearsal"];
+function captureCard(st){
+ const c=st.capture;
+ return '<section class="card"><h2>Listen / Record <span class="pill warn">simulated — no real mic</span></h2>'+
+ '<p class="status" aria-live="polite">State: <strong>'+c.status+'</strong> · permission: '+c.permission+ (c.savedTake?" · saved take available":"")+(c.quotaFull?" · quota FULL":"")+'</p><p>'+esc(c.msg)+'</p>'+
+ '<div class="row">'+btn("cap-listen","Listen (transient)")+btn("cap-record","● Record take")+btn("cap-stop","Stop capture",["recording","listening"].includes(c.status)?"":"disabled")+btn("cap-save","Save take")+btn("cap-discard","Discard take",c.take?"":"disabled")+btn("cap-delete","Delete saved",c.savedTake&&!["recording","listening"].includes(c.status)?"":"disabled")+btn("cap-unknown","Simulate abstain")+'</div>'+
+ '<div class="row" style="margin-top:.5rem">'+btn("cap-perm","Toggle permission: "+c.permission)+btn("cap-quota","Toggle quota full","aria-pressed=\""+c.quotaFull+"\"")+'</div>'+
+ '<p class="small muted">Listen stores nothing. Record creates an unsaved take only after Stop; Save is valid only from unsavedTake. Discard/Delete ask confirmation. Takes excluded from backup.</p></section>';
+}
+function retimeDraft(notes){for(const m of [1,2])for(const v of ["melody","bass"]){let onset=(m-1)*4;for(const n of notes.filter(x=>x.measure===m&&x.voice===v)){n.onset=onset;onset+=n.dur;}}}
+function draftTotals(notes){return [1,2].flatMap(m=>["melody","bass"].map(v=>({m,v,sum:notes.filter(e=>e.measure===m&&e.voice===v).reduce((a,e)=>a+e.dur,0)})));}
+function draftComplete(notes){return draftTotals(notes).every(x=>x.sum===4);}
+function setPrompt(name){if(name.startsWith("Blues"))return "12-bar A blues: A7 ×4, D7 ×2, A7 ×2, E7, D7, A7, E7. Strum quarter notes slowly.";if(name.startsWith("Folk"))return "4/4: one bar each G, C, G, D; downstrokes on each beat, then reverse.";if(name.startsWith("Classical"))return "4/4 arpeggio: open A minor, strings 5–3–2–1 (P I M A) evenly.";return "G chord, strings 6–3–2–1 with P–I–M–A; four quarter notes, repeat twice.";}
+
+function seekMeasure(st,m){const t=st.task;if(t.loop&&(m<t.loopA||m>t.loopB))t.loop=false;t.beat=(m-1)*4;t.measure=m;t.done=false;t.cueFreeRun=false;t.completedCueFree=false;}
+function fitLoop(st){const t=st.task;if(t.loop&&(t.beat<(t.loopA-1)*4||t.beat>=t.loopB*4)){t.beat=(t.loopA-1)*4;t.measure=t.loopA;} }
+function perfPhase(st){const t=st.task;return t.countIn>0&&t.playing?"Preparation — count-in":t.playing?"Mid-phrase":t.paused?"Paused — position held":t.done?"Model phrase complete — self-check next":t.beat>0?"Ready to resume":"Preparation — ready";}
+function voiceAudible(st,v){return st.r5.solo?st.r5.solo===v:!st.r5.voiceMute[v];}
+function performScreen(st){const t=st.task,r=st.r5;
+ const rail='<aside class="rail'+(r.panel?" open":"")+'" aria-label="Contextual rail"><h3>Context</h3><dl>'+
+ '<dt>Plan</dt><dd>'+esc(STEPS[t.step])+'</dd><dt>Section</dt><dd class="perf-section">Measure '+t.measure+' of 2 · beat '+(Math.floor(t.beat%4)+1)+'</dd>'+
+ '<dt>Key / voice</dt><dd>G major · melody + bass'+(r.solo?" · solo "+r.solo:"")+(r.voiceMute.melody?" · melody muted":"")+(r.voiceMute.bass?" · bass muted":"")+'</dd>'+
+ '<dt>Cue</dt><dd>'+(t.cue?"practice guidance on":"cue-free")+'</dd>'+
+ '<dt>Listening</dt><dd>'+st.capture.status+' (simulated, no real mic)</dd>'+
+ '<dt>Loop</dt><dd>'+(t.loop?"m."+t.loopA+"–m."+t.loopB:"off")+'</dd></dl>'+
+ '<h3>Section navigation</h3><div class="row">'+btn("r5-measure-dec","← Measure")+btn("r5-measure-inc","Measure →")+'</div>'+
+ '<div class="row">'+btn("r5-loop-m1","Loop m.1")+btn("r5-loop-m2","Loop m.2")+btn("r5-loop-all","Loop both")+'</div>'+
+ '<h3>Voice selection (simulated; no audio)</h3><div class="row">'+
+ btn("r5-voice-melody",(r.voiceMute.melody?"Unmute":"Mute")+" melody",'aria-pressed="'+r.voiceMute.melody+'"')+
+ btn("r5-voice-bass",(r.voiceMute.bass?"Unmute":"Mute")+" bass",'aria-pressed="'+r.voiceMute.bass+'"')+
+ btn("r5-solo-melody","Solo melody",'aria-pressed="'+(r.solo==="melody")+'"')+
+ btn("r5-solo-bass","Solo bass",'aria-pressed="'+(r.solo==="bass")+'"')+'</div>'+
+ '<h3>Score view</h3><div class="row">'+btn("r5-zoom-dec","Zoom −")+'<span class="num"><strong>'+Math.round(r.zoom*100)+'%</strong></span>'+btn("r5-zoom-inc","Zoom +")+'</div>'+
+ '<p class="small muted">Compact shows one measure at a time; wide shows both. Zoom uses horizontal scrolling if needed; measure traversal above is the keyboard/screen-reader path. Event IDs and part/voice are in the accessible list. Full fingering marks remain a separate design requirement.</p></aside>';
+ const panel=r.panel?'<div class="panel" aria-label="Contextual panel — infrequent controls"><div class="row">'+
+  btn("cue-toggle",(t.cue?"Hide":"Show")+" cues",'aria-pressed="'+t.cue+'"')+navBtn("tuner","play","Tuner")+navBtn("guided","today","Capture / listen")+navBtn("home","today","Exit performance")+btn("theme",st.prefs.theme==="dark"?"Light paper":"Dark stage")+btn("big","200% text")+btn("hc","High contrast")+btn("rm","Reduced motion")+navBtn("score","play","Score reader")+'</div>'+
+  '<p class="small muted">Infrequent controls live here so routine playing never needs them. Listening state: '+st.capture.status+' (simulated).</p></div>':"";
+ return '<section class="wide"><div class="perform-wrap"><div class="perform-main">'+
+ '<div class="performance-top"><p class="eyebrow">Performance · original study</p>'+navBtn("home","today","Exit")+'</div><p class="phase serif perf-phase" aria-live="polite">'+perfPhase(st)+'</p>'+
+ '<p class="status transport-status num" aria-live="off">'+transportDescriptor(st)+'</p>'+
+ '<div class="musicwrap zoomwrap"><div class="wide-score" style="width:'+Math.round(r.zoom*100)+'%">'+scoreSVG(st)+'</div><div class="compact-score" data-measure="'+t.measure+'">'+[1,2].map(m=>'<div class="measure-slice" data-slice="'+m+'" style="width:'+Math.round(r.zoom*100)+'%">'+scoreSVG(st,m)+'</div>').join("")+'</div></div>'+
+ '<div class="row" style="margin-top:.6rem">'+btn("r5-panel",(r.panel?"Hide":"Show")+" context",'aria-expanded="'+r.panel+'"')+
+ '<span class="num"><strong>'+t.tempo+' BPM</strong></span><span class="pill">simulated playback — no audio</span></div>'+panel+
+ '<p>'+navBtn("path","learn","End or reflect in journal")+'</p>'+(t.cue?'<details><summary>Accessible event list (same dataset)</summary>'+eventList()+'</details>':'<p class="small muted">Cue-free mode: TAB and answer list withheld. Open context to turn guidance on again.</p>')+
+ '</div>'+rail+'</div></section>';}
+const PATH_NODES=[
+ {id:"n1",title:"Open strings & staff",lesson:"lesson_01_open_strings",state:"evidence: self-check recorded (simulated)",pre:"none"},
+ {id:"n2",title:"C4 equivalent positions",lesson:"lesson_04_octaves_unisons",state:"in progress — no evidence yet",pre:"n1"},
+ {id:"n3",title:"Alternating bass",lesson:"lesson_independent_bass",state:"locked by prerequisite",pre:"n2"},
+ {id:"n4",title:"Cue-free full phrase",lesson:"lesson_capstone",state:"locked by prerequisite",pre:"n3"}];
+function pathScreen(st){const r=st.r5,node=PATH_NODES.find(n=>n.id===r.pathNode);
+ const learn=Math.max(1,Math.floor(st.budget*.3)),review=Math.max(1,Math.floor(st.budget*.2)),play=st.budget-learn-review;const plan=[["Learn",learn+" min · C4 positions, cues on","exercise","learn"],["Play",play+" min · guided phrase, tempo ladder","perform","today"],["Review",review+" min · reflection / transfer","transfer","learn"]];
+ return '<section class="card wide hero"><p class="eyebrow">Learner path · plan · journal</p><h2>Where you are, what unlocks next</h2>'+
+ '<p>Goal: <strong>'+esc(st.goal)+'</strong> · '+st.budget+' min/day. Change it on Today; the sample time plan follows your budget; prerequisite/evidence states are illustrative, not a live skill graph.</p>'+
+ '<div class="pathnodes" role="group" aria-label="Path nodes">'+PATH_NODES.map(n=>btn("r5-path",(r.pathNode===n.id?"▸ ":"")+n.title+" — "+n.state,'data-value="'+n.id+'" aria-pressed="'+(r.pathNode===n.id)+'" class="node"')).join("")+'</div>'+
+ '<p><strong>'+esc(node.title)+'</strong> · lesson <code>'+node.lesson+'</code> · prerequisite: '+node.pre+' · '+esc(node.state)+'.</p>'+
+ '<h3>Multi-step time plan</h3><div class="choices">'+plan.map((x,i)=>btn("r5-plan",(r.planStep===i?"▸ ":"")+(i+1)+". "+x[0]+" — "+x[1],'data-value="'+i+'" aria-pressed="'+(r.planStep===i)+'"')).join("")+'</div>'+
+ '<div class="row">'+navBtn(plan[r.planStep][2],plan[r.planStep][3],"Start "+plan[r.planStep][0]+" step","primary")+navBtn("home","today","Change goal / budget")+'</div>'+
+ '<h3>Journal</h3><label for="journalText">What did you notice? (self-report, not evidence)</label><br>'+
+ '<textarea id="journalText" rows="3" cols="48" placeholder="e.g. C4 on G string felt late…">'+esc(r.journalDraft)+'</textarea>'+
+ '<div class="row">'+btn("r5-journal","Save journal entry","class=\"primary\"")+'</div>'+
+ (r.journalMsg?'<p aria-live="polite">'+esc(r.journalMsg)+'</p>':"")+
+ (r.journal.length?'<ul>'+r.journal.map(j=>'<li>'+esc(j.text)+' <span class="pill">'+esc(j.kind)+'</span></li>').join("")+'</ul>':"")+
+ '<p class="small muted">End-on-win: finish the phrase cue-free in performance mode, then journal one observation. No evidence is inferred from clicks, opens, or time in app.</p></section>';}
+function drillsScreen(st){const r=st.r5;
+ const kinds={direction:"Higher / lower / same (lesson_ear_direction)",interval:"Interval size (lesson_ear_intervals)",chord:"Chord quality: major/minor/sevenths",scale:"Scale degree in key",dictation:"Short-phrase dictation (lesson_ear_transcription)"};
+ return '<section class="card wide hero"><p class="eyebrow">Ear &amp; reading drills</p><h2>Choose a drill</h2>'+
+ '<div class="chiprow" role="group" aria-label="Drill type">'+Object.keys(kinds).map(k=>btn("r5-drill",k,'data-value="'+k+'" aria-pressed="'+(r.drill===k)+'"')).join("")+'</div>'+
+ '<div class="musicwrap"><p class="serif" style="font-size:1.2rem">'+esc(kinds[r.drill])+'</p>'+
+ '<p>Selected drill: <strong>'+r.drill+'</strong>. Answer stays withheld until you attempt; notation path is available now.</p></div>'+
+ '<div class="row">'+btn("r5-drill-play","▶ Play drill audio","class=\"primary\"")+navBtn("ear","learn","Simulated ear items")+navBtn("sight","learn","Sight-reading notation")+'</div>'+
+ (r.drillMsg?'<p aria-live="polite"><span class="pill warn">unavailable</span> '+esc(r.drillMsg)+'</p>':"")+
+ '</section>';}
+const REPERTOIRE=[
+ {title:"Score & Stage Study",level:"intermediate",genre:"fingerstyle",tech:"alternating bass",prov:"original in-app",route:"item"},
+ {title:"D-major sight line",level:"beginner",genre:"classical",tech:"position reading",prov:"original in-app",route:"sight"},
+ {title:"Private manual-card example (not an imported file)",level:"intermediate",genre:"folk",tech:"strumming",prov:"private manual card",route:"import"},
+ {title:"Held import (rights unclear)",level:"advanced",genre:"blues",tech:"bends",prov:"held — unplayable",route:null}];
+function repertoireScreen(st){const r=st.r5;
+ const sel=(key,vals)=>'<label>'+key+' <select data-change="r5-rep" data-key="'+key+'">'+vals.map(v=>'<option '+(r.rep[key]===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label>';
+ const rows=REPERTOIRE.filter(i=>["level","genre","tech","prov"].every(k=>r.rep[k]==="all"||i[k]===r.rep[k]));
+ return '<section class="card wide hero"><p class="eyebrow">Repertoire · lawful provenance</p><h2>Filter by level, genre, technique, provenance</h2>'+
+ '<div class="row">'+sel("level",["all","beginner","intermediate","advanced"])+sel("genre",["all","fingerstyle","classical","folk","blues"])+
+ sel("tech",["all","alternating bass","position reading","strumming","bends"])+sel("prov",["all","original in-app","private manual card","held — unplayable"])+'</div>'+
+ '<table><thead><tr><th>Item</th><th>Level</th><th>Genre</th><th>Technique</th><th>Provenance</th><th></th></tr></thead><tbody>'+
+ (rows.length?rows.map(i=>'<tr><td>'+esc(i.title)+'</td><td>'+i.level+'</td><td>'+i.genre+'</td><td>'+i.tech+'</td><td>'+i.prov+'</td><td>'+(i.route?navBtn(i.route,"play",i.route==="import"?"Create manual card":"Open item"):'<span class="held">held — cannot open</span>')+'</td></tr>').join(""):'<tr><td colspan="6">No items match — loosen a filter.</td></tr>')+
+ '</tbody></table><p class="small muted">Only original, private-manual, or rights-cleared material enters the library. Held items stay visible and unplayable until provenance is resolved.</p></section>';}
+function tuningScreen(st){const r=st.r5,e=r.tuneEdit;
+ const tabRows=EVENTS.filter(ev=>ev.midi!==null).map(ev=>{const remap=ev.midi-openMidi(st,ev.string)-st.profile.capo;
+  const ok=remap>=0&&remap<=st.profile.instrumentFrets-st.profile.capo;
+  return '<tr><td>'+ev.id+' '+ev.name+'</td><td>string '+ev.string+' fret '+ev.fret+'</td><td>'+(r.tabMode==="hold"?("written TAB sounds "+pitchName(cellMidi(st,ev.string,ev.fret))+(cellMidi(st,ev.string,ev.fret)===ev.midi?" · same pitch":" · differs; do not play as original")):ok?"remapped: string "+ev.string+" fret "+remap:'<span class="held">cannot remap on this string — held, choose another string</span>')+'</td></tr>';}).join("");
+ return '<section class="card wide hero"><p class="eyebrow">Instrument profile · tuning</p><h2>'+esc(tuningInfo(st).label)+', capo '+st.profile.capo+'</h2>'+
+ '<div class="chiprow" role="group" aria-label="Named tuning profiles">'+Object.keys(profileMap(st)).map(k=>btn("profile-tuning",esc(profileMap(st)[k].label),'data-value="'+k+'" aria-pressed="'+(st.profile.tuning===k)+'"')).join("")+'</div>'+
+ (r.savedTunings.length?'<p>Saved custom profiles: '+r.savedTunings.map(p=>esc(p.label)).join(", ")+'</p>':"")+
+ (e.open?'<div class="panel"><h3>Custom six-string tuning editor</h3>'+
+  [6,5,4,3,2,1].map(str=>'<div class="row"><span>String '+str+': <strong>'+pitchName(e.notes[str])+'</strong> (MIDI '+e.notes[str]+')</span>'+
+   btn("r5-tune-dec","− semitone",'data-string="'+str+'"')+btn("r5-tune-inc","+ semitone",'data-string="'+str+'"')+'</div>').join("")+
+  '<label>Profile name <input type="text" id="tuneName" maxlength="40" value="'+esc(e.name)+'"></label>'+
+  (e.error?'<p aria-live="polite"><strong>'+esc(e.error)+'</strong></p>':"")+
+  '<div class="row">'+btn("r5-tune-save","Validate &amp; save profile","class=\"primary\"")+btn("r5-tune-cancel","Cancel — keep current tuning")+'</div>'+
+  '<p class="small muted">Validation: each string MIDI 35–70, ascending 2–7 semitones string-to-string. Nothing changes until save validates.</p></div>'
+ :'<div class="row">'+btn("r5-tune-open","Edit custom tuning…","class=\"primary\"")+navBtn("tuner","play","Open tuner")+navBtn("exercise","learn","Fretboard under this tuning")+'</div>')+
+ (r.repMsg?'<p aria-live="polite">'+esc(r.repMsg)+'</p>':"")+
+ '<h3>Score TAB under alternate tuning</h3><div class="row" role="group" aria-label="TAB handling">'+
+ btn("r5-tabmode-hold","Hold TAB as written",'aria-pressed="'+(r.tabMode==="hold")+'"')+
+ btn("r5-tabmode-remap","Remap TAB to sounding pitch",'aria-pressed="'+(r.tabMode==="remap")+'"')+'</div>'+
+ '<table><thead><tr><th>Event</th><th>Written TAB</th><th>'+(r.tabMode==="hold"?"Held":"Remapped")+'</th></tr></thead><tbody>'+tabRows+'</tbody></table>'+
+ '<p class="small muted">Remap keeps sounding pitch on the same string when the fret exists; otherwise the event is explicitly held — never silently altered.</p></section>';}
+function phraseScreen(st){const r=st.r5;
+ const harm=[["G","G–B–D · voices held"],["C","C–E–G · B→C, D→E, G held"],["D7","D–F♯–A–C · E→D, G→F♯"],["G","G–B–D · F♯→G resolution"]];
+ return '<section class="card wide hero"><p class="eyebrow">Phrase fingering · technique · harmony</p><h2>Playable, sustained, pain-aware</h2>'+
+ '<h3>Phrase-aware fingering — compare the tied C4 and sustained bass</h3>'+
+ '<div class="choices">'+[["A","Position I: C4 string 2 fret 1 (finger 1), bass C3 held string 5 fret 3 (finger 3) — sustained bass rings under tie"],
+ ["B","Position V: C4 string 3 fret 5 (finger 1), bass C3 string 5 fret 3 — larger shift, test reach across fret 3–5; may sustain if comfortable"],
+ ["C","Small-hands option: same C4 and C3 positions; if reach requires shortening, label a derivative with changed duration"]].map(x=>
+ btn("r5-phrase",(r.phraseSel===x[0]?"▸ ":"")+x[0]+". "+x[1],'data-value="'+x[0]+'" aria-pressed="'+(r.phraseSel===x[0])+'"')).join("")+'</div>'+
+ '<p>Two-hand symbols: fretting 1–4 · picking P I M A (fingerstyle) or ↓↑ (pick). Selected: <strong>'+r.phraseSel+'</strong>. This is a two-event sustain study, not a validated whole-phrase fingering. A shortened duration is a new derivative, not equivalent playback.</p>'+
+ '<h3>Progressive technique &amp; dose</h3><div class="row" role="group" aria-label="Technique level">'+[1,2,3].map(n=>btn("r5-tech","Level "+n,'data-value="'+n+'" aria-pressed="'+(r.techLevel===n)+'"')).join("")+
+ btn("r5-dose-dec","Dose −")+ '<span class="num"><strong>'+r.dose+' min</strong></span>'+btn("r5-dose-inc","Dose +")+
+ btn("r5-small","Small-hands variant",'aria-pressed="'+r.smallHands+'"')+'</div>'+
+ '<p>'+["Level 1: slow isolated shifts, stop on any pain.","Level 2: shifts inside the phrase at tempo −20.","Level 3: full phrase cue-free, dose capped."][r.techLevel-1]+
+ (r.smallHands?" Small-hands: shorter stretches, capo 2 option, 3/4-size spacing noted.":"")+' Pain rule: sharp or lingering pain = stop, rest, reassess — dose never overrides pain.</p>'+
+ '<h3>Bass / treble pattern selection (independent)</h3><div class="row">'+
+ ["root-fifth","root-only","walking"].map(x=>btn("r5-pattern-bass","Bass: "+x,'data-value="'+x+'" aria-pressed="'+(r.pattern.bass===x)+'"')).join("")+
+ ["PIMA","P-I-M","pinch"].map(x=>btn("r5-pattern-treble","Treble: "+x,'data-value="'+x+'" aria-pressed="'+(r.pattern.treble===x)+'"')).join("")+'</div>'+
+ '<p>Pattern: bass <strong>'+r.pattern.bass+'</strong> under treble <strong>'+r.pattern.treble+'</strong> — change one without disturbing the other.</p>'+
+ '<h3>Harmony voice-leading</h3><div class="musicwrap"><p class="serif" style="font-size:1.3rem">'+harm.map((h,i)=>(i===r.harmonyStep?"▸ ":"")+h[0]).join(" → ")+'</p><p>'+harm[r.harmonyStep][1]+'</p></div>'+
+ '<div class="row">'+btn("r5-harmony-dec","← Chord")+btn("r5-harmony-inc","Chord →")+navBtn("theory","learn","Theory detail")+'</div></section>';}
+function recitalScreen(st){const r=st.r5;
+ return '<section class="card wide hero"><p class="eyebrow">Groove · trade-fours · recital set</p><h2>Play the set, then judge the performance</h2>'+
+ '<h3>Groove grouping</h3><div class="chiprow" role="group" aria-label="Groove group pattern">'+["3+3+2","2+2+2+2","3+2+3","4+4"].map(g=>btn("r5-groove",g,'data-value="'+g+'" aria-pressed="'+(r.grooveGroup===g)+'"')).join("")+'</div>'+
+ '<p>Accent pattern <strong>'+r.grooveGroup+'</strong> over 8 eighth-notes; manual genre cards stay distinct from real accompaniment.</p>'+
+ '<h3>Simulated trade-fours</h3><p aria-live="polite">Bar '+(r.tradeBar+1)+' of 8 · role: <strong>'+r.tradeRole+'</strong> (simulated backing; no audio).</p>'+
+ '<div class="row">'+btn("r5-trade","Next bar →","class=\"primary\"")+navBtn("band","play","Band Anchor/Follow")+'</div>'+
+ '<h3>Recital / personal set — performance rubric (self-review)</h3>'+
+ '<table class="rubric"><tbody>'+["pulse","memory","expression","recovery"].map(c=>'<tr><td>'+c+'</td><td><div class="row">'+["not yet","developing","secure"].map(v=>btn("r5-recital",v,'data-criterion="'+c+'" data-value="'+v+'" aria-pressed="'+(r.recital[c]===v)+'"')).join("")+'</div></td></tr>').join("")+'</tbody></table>'+
+ '<p class="small muted">Ratings are learner self-review of a simulated set run — not independently verified, no mastery claim. Recovery (continuing after a mistake) is rated explicitly.</p>'+
+ '<div class="row">'+navBtn("sets","play","Genre sets")+navBtn("perform","today","Open standalone original study")+'</div></section>';}
+function portfolioScreen(st){const r=st.r5,notes=st.composer.notes;
+ return '<section class="card wide hero"><p class="eyebrow">Portfolio · takes · project · evidence roles</p><h2>Yours, local, honestly labeled</h2>'+
+ '<h3>Take comparison &amp; ownership</h3><table><thead><tr><th>Take</th><th>Owner</th><th>Compare</th></tr></thead><tbody>'+
+ r.takes.map(tk=>'<tr><td>'+esc(tk.label)+'</td><td>'+tk.owner+'</td><td>'+btn("r5-take-sel",(tk.sel?"✓ selected":"select for comparison"),'data-value="'+tk.id+'" aria-pressed="'+tk.sel+'"')+'</td></tr>').join("")+
+ '</tbody></table><div class="row">'+btn("r5-take-own","Ownership &amp; comparison note")+navBtn("guided","today","Record / capture state")+'</div>'+
+ (r.takeMsg?'<p aria-live="polite">'+esc(r.takeMsg)+'</p>':"")+
+ '<h3>Editor draft vs valid score</h3><p>Draft totals: '+draftTotals(notes).map(x=>"m."+x.m+" "+x.v+" "+x.sum+"/4").join(" · ")+
+ ' — <strong>'+(draftComplete(notes)?"totals match (full score validation still required)":"draft only — insert/rest/duration fixes needed before playback or export")+'</strong>.</p>'+
+ '<div class="row">'+navBtn("composer","create","Open editor (insert / remove / duration / timeline)")+navBtn("arrange","create","Derivative compare")+'</div>'+
+ '<h3>Project versions &amp; private export</h3><p>Current v'+st.exportFlow.version+' · derivative variant '+st.arrange.variant+(st.arrange.applied?" applied (simulated)":" not applied")+'.</p>'+
+ '<div class="row">'+btn("r5-project-cancel","Cancel restore")+navBtn("export","create","Restore / export preview")+btn("r5-project-export","Private export preview")+'</div>'+
+ (r.projectMsg?'<p aria-live="polite">'+esc(r.projectMsg)+'</p>':"")+
+ '<h3>Evidence roles &amp; delayed assessment</h3><table><thead><tr><th>Kind</th><th>Scope</th><th>Result</th><th>Role</th></tr></thead><tbody>'+
+ st.evidence.map(e=>'<tr><td>'+esc(e.kind)+'</td><td>'+esc(e.scope)+'</td><td>'+esc(e.result)+'</td><td>'+(e.kind.includes("journal")?"reflection":e.kind.includes("delayed")?"delayed transfer":"practice evidence")+'</td></tr>').join("")+
+ '</tbody></table><div class="row">'+btn("r5-delayed-due","Simulate due state",'aria-pressed="'+(r.delayed==="due")+'"')+
+ btn("r5-delayed-unavail","Simulate unavailable",'aria-pressed="'+(r.delayed==="unavailable")+'"')+navBtn("capstone","progress","Capstone self-review")+'</div>'+
+ (r.portfolioMsg?'<p aria-live="polite">'+esc(r.portfolioMsg)+'</p>':"")+
+ '<p class="small muted">Export preview excludes takes unless explicitly selected; restore always previews and collision never overwrites silently. No real data or capture in this prototype.</p></section>';}
+function screen(st){
+ const t=st.task;
+ switch(st.route){
+ case "home": return '<section class="card wide hero"><p class="eyebrow">Your practice studio</p><h2>Today</h2>'+
+  '<p class="serif" style="font-size:1.25rem">One bottleneck, then music.</p>'+
+  '<label for="goalSel">Goal</label> <select id="goalSel" data-change="goal">'+
+  ["Fingerstyle independence","Chord changes in time","Read notation fluently","Play a full song cue-free","Improvise over changes","Write original pieces"].map(g=>'<option '+(g===st.goal?"selected":"")+'>'+g+"</option>").join("")+"</select> "+
+  btn("budget-dec","−5 min")+ ' <span class="num"><strong>'+st.budget+" min/day</strong></span> "+btn("budget-inc","+5 min")+" "+btn("goal-save","Save goal")+
+  (st.msg?'<p aria-live="polite">'+esc(st.msg)+"</p>":"")+
+  '<div class="row" style="margin-top:.7rem">'+navBtn("perform","today","▶ Play now — performance mode","primary")+navBtn("path","learn","Learner path & plan")+navBtn("guided","today","Guided task")+navBtn("tuner","play","Tune first")+navBtn("placement","learn","Placement (optional)")+"</div>"+
+  '<p class="small muted">Play Now opens the guided score in one tap; Play starts the count-in. Tune is one tap. No account, no mic, no streak punishment — rest days are fine.</p></section>'+
+  '<section class="card"><h3>Due review</h3><p>C4 equivalent positions · distinct transfer phrase available; real delayed evidence pending.</p>'+navBtn("transfer","learn","Transfer task")+" "+navBtn("ear","learn","Ear training")+'</section>'+
+  '<section class="card"><h3>Resume</h3><p>'+STEPS[t.step]+" · measure "+t.measure+" · "+t.tempo+" BPM</p>"+navBtn("guided","today","Resume task")+"</section>";
+ case "learn": return '<section class="card wide"><h2>Learn</h2><div class="grid">'+
+  [["path","Learner path & practice plan","Budget, goal, prerequisite and reflection"],["drills","Drill selection","Direction, interval, chord, scale and dictation"],["phrase","Technique & musicality","Fingering, dose, independence and harmony"],["ear","Ear training","Interval & chord quality, answer withheld"],["sight","Sight-reading","Original line, cue fade"],["transfer","Delayed transfer","Unseen phrase, cue-free, honest evidence"],["fingering","Fingering & voice leading","Phrase-aware alternatives"],["fingerstyle","Fingerstyle vs pick","PIMA / down-up guidance"],["placement","Placement & competency graph","Provisional vs strict readiness, prerequisites"],["exercise","Fretboard mastery + SRS","Exact-pitch C4 exercise, 4 modes, due queue"],["technique","Technique labs","Fretting/picking, comfort & dose stop rules"],["theory","Theory & harmony","Degrees, inversions, voice leading on the board"],["groove","Groove lab","Grouping, tap calibration, Anchor/Follow"],["style","Style Of (26 studies)","Searchable original prompts"],["lessons","58 lessons","Stable IDs, knowledge vs playing"]].map(x=>'<div class="card"><h3>'+x[1]+"</h3><p>"+x[2]+"</p>"+navBtn(x[0],"learn","Open")+"</div>").join("")+"</div></section>";
+ case "play": return '<section class="card wide"><h2>Play — library</h2>'+
+  (st.sets.assigned?'<div class="card"><h3>'+esc(st.sets.assigned)+'</h3><p>'+esc(setPrompt(st.sets.assigned))+'</p><p class="small muted">Manual original practice prompt — no backing track or saved performance.</p></div>':"")+
+  '<div class="row" role="group" aria-label="Filter">'+["all","original","public-domain","private-byo","held"].map(f=>btn("lib-filter",f,'data-value="'+f+'" aria-pressed="'+(st.library.filter===f)+'"')).join("")+"</div>"+
+  '<table><thead><tr><th>Piece</th><th>Source / rights</th><th>Level</th><th></th></tr></thead><tbody>'+
+  [["Score & Stage Study (fixture)","original, in-app","2","score"],["Minuet-style exercise","original, in-app","1","score"],["My imported song","private BYO, offline","—","import"],["Held item — rights unconfirmed","held, not playable","—","import"]].filter(r=>st.library.filter==="all"||r[1].includes(st.library.filter.replace("-"," "))||(st.library.filter==="private-byo"&&r[1].includes("private"))||(st.library.filter==="public-domain"&&r[1].includes("public"))).map(r=>"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+r[2]+"</td><td>"+(r[1].startsWith("held")?"Held — unavailable":navBtn(r[3],"play","Open"))+"</td></tr>").join("")+
+  (["all","private-byo"].includes(st.library.filter)?st.importFlow.items.map(i=>"<tr><td>"+esc(i.title)+"</td><td>Private "+(i.kind==="manual"?"practice card · key "+esc(i.key):"simulated "+i.kind+" fixture")+"</td><td>—</td><td>Saved locally (simulated); reader integration pending</td></tr>").join(""):"")+
+  "</tbody></table>"+ '<div class="row">'+navBtn("import","play","Import / manual card")+navBtn("band","play","Band: Anchor / Follow")+navBtn("score","play","Score reader")+navBtn("sets","play","Genre sets & setlist")+navBtn("repertoire","play","Browse repertoire")+navBtn("tuning","play","Instrument profiles")+navBtn("recital","play","Groove & recital")+btn("item-open","Private item detail",'data-value="study"')+"</div></section>";
+ case "create": return '<section class="card wide"><h2>Create</h2><div class="grid">'+
+  [["progression","Composition progression","Motif → variation → contrast"],["export","Export / restore preview","Collision & cancel states"],["composer","Composer","Edit duration/voice, undo, save/reopen"],["arrange","Arrangement A/B","Derivative diff, apply/cancel, original immutable"],["projects","Projects & export","Versions, collision, print preview"]].map(x=>'<div class="card"><h3>'+x[1]+"</h3><p>"+x[2]+"</p>"+navBtn(x[0],"create","Open")+"</div>").join("")+"</div></section>";
+ case "progress": return '<section class="card wide"><h2>Progress</h2>'+navBtn("review","progress","Evidence, capstone & packet","primary")+" "+navBtn("capstone","progress","Capstone assessment")+navBtn("portfolio","progress","Portfolio / review")+navBtn("settings","progress","Settings, privacy & recovery")+
+  '<p>Progress is specific evidence, never app-open streaks.</p></section>';
+ case "guided": return '<section class="card wide hero"><p class="eyebrow">Play · original two-measure study</p><h2>Guided task — '+STEPS[t.step]+"</h2>"+
+  '<p class="status transport-status" aria-live="polite">'+transportDescriptor(st)+"</p>"+
+  (t.cue?'<p><span class="pill">Cue</span> '+(t.step===0?"Hold the C4 tie through beat 4; bass C3 underneath.":"Play the full phrase; cue fades next step.")+"</p>":'<p><span class="pill warn">Cue withdrawn</span> Same phrase, no cues — rehearsal only. The distinct unseen transfer task is in Learn.</p>')+
+  '<p class="small muted">Original fixture TAB: standard tuning / capo 0, independent of exercise profile.</p>'+scoreSVG(st)+
+  '<div class="row">'+btn("countin-play","▶ Play / resume","class=\"primary\"")+btn("restart-phrase","Restart phrase from beginning")+btn("tempo-ladder","Tempo ladder +4")+btn("next-step","Next step →")+btn("cue-toggle",t.cue?"Withdraw cue":"Show cue")+"</div>"+
+  (st.msg?'<p aria-live="polite">'+esc(st.msg)+"</p>":"")+"</section>"+captureCard(st);
+ case "placement": {const p=st.placement;return '<section class="card wide"><h2>Placement & competency graph</h2>'+
+  (p.stage==="intro"?'<p>Optional. Play-based + knowledge checks; skipping never blocks music.</p><div class="row">'+btn("place-start","Start placement","class=\"primary\"")+btn("place-skip","Skip — start at Today")+"</div>":
+   p.stage==="doing"?'<p>Task 1 of 3 (simulated): play C4 in two positions, then a barre-chord change.</p><div class="row">'+navBtn("exercise","learn","Do C4 task")+btn("place-done","Finish (simulated answers)")+"</div>":
+   '<p><span class="pill warn">Provisional</span> '+esc(p.level||"")+'</p><p>Graph: open chords ✓ → barre transitions (gap) → fingerstyle patterns → capstone. Strict readiness requires delayed unseen evidence.</p><div class="row">'+navBtn("guided","today","Start at bottleneck","primary")+btn("place-reset","Redo placement")+"</div>")+"</section>";}
+ case "exercise": return '<section class="card wide"><h2>Fretboard mastery — exact pitch</h2>'+fretboardSVG(st)+
+  '<div class="row">'+btn("ex-check","Check answer","class=\"primary\"")+btn("ex-reveal",st.exercise.revealed?"Hide answer":"Reveal answer")+
+  btn("left-toggle","Left-hand layout","aria-pressed=\""+st.prefs.left+"\"")+"</div>"+
+  '<div class="board-choice"><label>String <select id="boardString">'+[1,2,3,4,5,6].map(n=>'<option value="'+n+'" '+(st.exercise.selected?.string===n?"selected":"")+'>'+n+'</option>').join("")+'</select></label><label>Fret (relative to capo) <select id="boardFret">'+Array.from({length:st.profile.frets+1},(_,n)=>'<option value="'+n+'" '+(st.exercise.selected?.fret===n?"selected":"")+'>'+n+'</option>').join("")+'</select></label>'+btn("board-select","Select position")+'</div>'+
+  '<p aria-live="polite"><strong>'+esc(st.exercise.feedback||"Select a cell, then Check. Answer markings are withheld until you reveal; Check reports your selected response.")+"</strong></p>"+
+  '<p class="small muted">Modes: find-note · name-note · interval · ear-to-board. Board reflects '+esc(tuningInfo(st).label)+', capo '+st.profile.capo+', '+st.profile.frets+' frets (change in Tuner profile). Left-hand recomputes geometry; labels are never mirrored.</p></section>';
+ case "score": return '<section class="card wide hero"><p class="eyebrow">Repertoire · reader</p><h2>Score reader — original fixture</h2>'+
+  '<p><span class="pill">Sounding pitch shown</span> <span class="pill">Fixture TAB: standard tuning / capo 0</span> <span class="pill">Key G · 4/4</span> <span class="pill">Original material</span></p>'+scoreSVG(st)+eventList()+
+  '<div class="row">'+btn("seek-m1","Seek measure 1")+btn("seek-m2","Seek measure 2")+btn("loop-toggle2","Loop m.1–2","aria-pressed=\""+t.loop+"\"")+navBtn("composer","create","Open in composer")+"</div></section>";
+ case "import": {const f=st.importFlow;return '<section class="card wide"><h2>Import (simulated files)</h2>'+
+  (f.stage==="choose"?'<p>BYO score stays private and offline. Choose a simulated source:</p><div class="row">'+btn("imp-valid","MusicXML — valid")+btn("imp-warn","ABC — conversion warnings")+btn("imp-bad","Unsupported file")+btn("imp-manual","60-second manual card")+"</div>":
+   f.stage==="preview"?'<p><span class="pill '+(f.kind==="warn"?"warn":"good")+'">Preview</span> 2 measures, melody+bass detected. '+(f.kind==="warn"?"Warning: one ornament dropped in conversion.":"No conversion warnings.")+'</p><div class="row">'+btn("imp-confirm","Confirm import","class=\"primary\"")+btn("imp-cancel","Cancel")+"</div>":
+   f.stage==="manual"?'<label>Title <input type="text" id="manualTitle" data-input="title" value="'+esc(f.title)+'"></label> <label>Key <input type="text" id="manualKey" data-input="key" value="'+esc(f.key)+'" size="3"></label> <div class="row">'+btn("imp-confirm","Save manual card","class=\"primary\"")+btn("imp-cancel","Cancel")+"</div><p>"+esc(f.msg)+"</p>":
+   '<p aria-live="polite">'+esc(f.msg)+'</p><div class="row">'+btn("imp-reset","Import another")+navBtn("play","play","Back to library")+"</div>")+"</section>";}
+ case "tuner": {const u=st.tuner;return '<section class="card wide"><h2>Tuner & instrument profile</h2>'+
+  '<p>Profile: '+esc(tuningInfo(st).label)+' · capo '+st.profile.capo+' · '+(st.prefs.left?"left":"right")+'-hand · '+st.profile.instrumentFrets+' instrument frets · A4=440</p>'+
+  '<div class="row" role="group" aria-label="String">'+[6,5,4,3,2,1].map(s=>btn("tuner-string","Str "+s+" "+pitchName(openMidi(st,s)),'data-string="'+s+'" aria-pressed="'+(u.string===s)+'"')).join("")+"</div>"+
+  (u.permission==="denied"?'<p><span class="pill bad">Mic denied (simulated)</span> Reference-tone path below; no-mic tuning by ear.</p>':
+   '<p class="num" style="font-size:1.4rem">'+pitchName(openMidi(st,u.string))+" · "+(u.cents>0?"+":"")+u.cents+' cents '+(Math.abs(u.cents)<=5?"✓ in tune":u.cents<0?"— tune up":"— tune down")+"</p>")+
+  '<div class="row">'+btn("tuner-ref",u.ref?"Stop reference tone":"Play reference tone (simulated)","aria-pressed=\""+u.ref+"\"")+btn("tuner-perm","Toggle mic permission: "+u.permission)+btn("left-toggle","Left-hand","aria-pressed=\""+st.prefs.left+"\"")+"</div>"+
+  '<h3>Instrument profile — recomputes the fretboard</h3><div class="row" role="group" aria-label="Tuning">'+Object.keys(profileMap(st)).map(k=>btn("profile-tuning",esc(profileMap(st)[k].label),'data-value="'+k+'" aria-pressed="'+(st.profile.tuning===k)+'"')).join("")+"</div>"+
+  '<div class="row">'+btn("profile-capo-dec","Capo −")+' <span class="num"><strong>capo '+st.profile.capo+'</strong></span> '+btn("profile-capo-inc","Capo +")+
+  [5,7,12,15,19,21,22,24].filter(n=>n<=st.profile.instrumentFrets-st.profile.capo).map(n=>btn("profile-frets","0–"+n,'data-value="'+n+'" aria-pressed="'+(st.profile.frets===n)+'"')).join("")+navBtn("exercise","learn","See recomputed board","primary")+"</div>"+
+  '<p>Instrument fret count</p><div class="row">'+[12,15,19,21,22,24].map(n=>btn("profile-instrument",n+" frets",'data-value="'+n+'" aria-pressed="'+(st.profile.instrumentFrets===n)+'"')).join("")+'</div>'+
+  '<p class="small muted">Tune open strings with capo removed; the exercise board labels pitches relative to capo. Tuning/capo/handedness/fret-count are live state: string pitches, C4 positions and wrong-octave cell all recompute. Gauge remains simulated.</p></section>';}
+ case "technique": return '<section class="card wide"><h2>Technique lab — fretting hand</h2><ol><li>Thumb behind neck, wrist neutral.</li><li>Slow step: place C4 (B string fret 1), check ring.</li><li>Dose: 3 × 2 min, stop on pain — comfort rule is absolute.</li></ol><div class="row">'+navBtn("exercise","learn","Practice on board","primary")+navBtn("guided","today","Apply in phrase")+"</div><p class=\"small muted\">No camera, no physical-technique inference from audio.</p></section>";
+ case "theory": return '<section class="card wide"><h2>Theory — key of G</h2><p>Fixture harmony: G (I) → C (IV). Melody D5 is the 5th of G; tied C4 is the root of IV.</p><div class="row">'+btn("theory-deg","Show scale degrees")+navBtn("exercise","learn","Find roots on board")+'</div><p aria-live="polite" id="theoryOut"></p></section>';
+ case "groove": return '<section class="card wide"><h2>Groove lab</h2><p>4/4, accent 1 &amp; 3. Tap calibration is simulated; grouping shown on the fixture cursor.</p><div class="row">'+btn("groove-tap","Tap (simulated)")+navBtn("band","play","Band modes")+'</div><p aria-live="polite" id="grooveOut"></p></section>';
+ case "band": {const b=st.band;return '<section class="card wide"><h2>Band</h2>'+
+  '<p class="status" aria-live="polite">'+bandDescriptor(st)+"</p>"+
+  '<div class="row">'+btn("band-anchor","Anchor (fixed)","aria-pressed=\""+(b.mode==="anchor")+"\"")+btn("band-follow","Follow (no fixed grade)","aria-pressed=\""+(b.mode==="follow")+"\"")+
+  btn("band-role","Role: "+b.role)+btn("band-drop",b.mode==="anchor"?"Dropout / re-enter":b.phase==="hold"?"Resync":"Hold")+btn("band-cue","Manual cue")+"</div>"+
+  '<p>'+(b.mode==="anchor"?"Anchor holds tempo; dropout tests your internal time, re-entry is scored against the fixed grid.":"Follow locks to your playing, holds through hesitation, resyncs on your cue; there is no fixed timing grade in Follow.")+"</p>"+
+  scoreSVG(st)+"</section>"+captureCard(st);}
+ case "style": {const norm=x=>x.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+  const words=norm(st.style.query).trim().split(/\s+/).filter(Boolean);
+  const found=STYLE_PROFILES.filter(x=>words.every(w=>norm(x.name+" "+x.era+" "+x.summary+" "+x.tip).includes(w)));
+  const selected=found.find(x=>x.id===st.style.selected);
+  return '<section class="card wide hero"><p class="eyebrow">Original style studies</p><h2>Style Of — 26 studies</h2><label>Search <input type="text" id="styleQ" value="'+esc(st.style.query)+'" placeholder="fingerstyle, blues…"></label> '+btn("style-search","Search")+'<p aria-live="polite">'+found.length+' results. No artist recordings or transcriptions.</p><div class="grid">'+found.map(x=>'<div class="card"><h3>'+esc(x.name)+'</h3><p>'+esc(x.era)+'</p>'+btn("style-select","Study technique",'data-value="'+x.id+'" aria-pressed="'+(x.id===st.style.selected)+'"')+'</div>').join("")+'</div>'+
+  (selected?'<section class="card"><h3>'+esc(selected.name)+'</h3><p>'+esc(selected.summary)+'</p><h4>Original practice prompt</h4><p>'+esc(selected.tip)+'</p></section>':"")+'</section>';}
+
+ case "lessons": return '<section class="card wide"><h2>58 lessons — existing catalog</h2><table><thead><tr><th>#</th><th>Lesson / persistent ID</th><th>Focus / tier</th><th></th></tr></thead><tbody>'+
+  LESSONS.map(l=>"<tr><td>"+l.number+"</td><td>"+esc(l.title)+"<br><small>"+esc(l.id)+"</small></td><td>"+esc(l.focus||l.tier.replaceAll("_"," "))+"</td><td>Catalog only</td></tr>").join("")+"</tbody></table><p class=\"small muted\">Exact existing lesson IDs, titles and order from the frozen curriculum; no lesson content runs here. Explore representative tasks in Learn.</p>"+navBtn("learn","learn","Explore prototype exercises")+"</section>";
+ case "composer": {const c=st.composer;
+  return '<section class="card wide"><h2>Composer — original draft</h2>'+
+  '<div class="row" role="group" aria-label="Notes">'+c.notes.map((n,i)=>btn("comp-note","m."+n.measure+" · "+n.name+" · "+n.dur+" beats · "+n.voice,'data-index="'+i+'" aria-pressed="'+(c.sel===i)+'"')).join("")+"</div>"+
+  '<p>Selected: <strong>'+c.notes[c.sel].name+'</strong>. Set duration:</p><div class="row">'+[0.5,1,1.5,2].map(d=>btn("comp-dur",d+" beats",'data-dur="'+d+'"')).join("")+btn("comp-voice","Toggle voice (melody/bass)")+"</div>"+
+  '<div class="row"><label>New note pitch <select id="draftPitch">'+Array.from({length:49},(_,i)=>i+40).map(m=>'<option value="'+m+'" '+(m===60?"selected":"")+'>'+pitchName(m)+'</option>').join("")+'</select></label>'+btn("comp-insert-note","Insert quarter note")+btn("comp-insert-rest","Insert quarter rest")+btn("comp-remove","Remove selected",c.notes.length<=1?"disabled":"")+'</div>'+
+  '<p class="small muted">Draft timeline (onsets are recomputed within each measure/voice): '+c.notes.map(n=>esc(n.id)+" @ "+n.onset+" ("+n.dur+")").join(" · ")+'</p>'+
+  '<p class="num">Measure/voice totals: '+draftTotals(c.notes).map(x=>"m."+x.m+" "+x.v+": "+x.sum+"/4").join(" · ")+' — '+(draftComplete(c.notes)?"✓ totals match; full score validation pending":"⚠ incomplete draft; playback/export not enabled")+"</p>"+
+  '<div class="row">'+btn("comp-undo","Undo")+btn("comp-save","Save draft","class=\"primary\"")+btn("comp-reopen","Reopen saved")+btn("comp-incomplete","Load incomplete draft (simulated)")+navBtn("arrange","create","Arrange A/B")+"</div>"+
+  '<p aria-live="polite">'+esc(c.msg)+"</p></section>";}
+ case "arrange": {const a=st.arrange;return '<section class="card wide"><h2>Arrangement A/B</h2>'+
+  '<p>A: as composed (D5 on string 1 fret 10). B: same pitches, alternate string (D5 string 2 fret 15) — higher fret, alternate string and timbre, sounding pitch identical.</p>'+
+  '<div class="row">'+btn("arr-a","Variant A","aria-pressed=\""+(a.variant==="A")+"\"")+btn("arr-b","Variant B","aria-pressed=\""+(a.variant==="B")+"\"")+btn("arr-apply","Apply as derivative","class=\"primary\"")+btn("arr-cancel","Cancel")+"</div>"+
+  '<table><caption class="small muted">Derivative compare — sounding pitch identical, string/timbre differ</caption><thead><tr><th>Event</th><th>Original A</th><th>Derivative B</th><th>Pitch</th></tr></thead><tbody><tr><td>m.1 D5 dotted</td><td>string 1 fret 10</td><td>string 2 fret 15</td><td>D5 MIDI 74 both</td></tr><tr><td>m.2 C4 tie</td><td>string 2 fret 1</td><td>string 3 fret 5</td><td>C4 MIDI 60 both</td></tr></tbody></table>'+
+  '<p aria-live="polite">'+esc(a.msg||"Original is immutable; derivative is a separate simulated copy — applying never overwrites the source.")+"</p></section>";}
+ case "projects": return '<section class="card wide"><h2>Projects, versions & print</h2>'+
+  '<p>Study v3 (current) · v2 · v1 — restore previews before replacing.</p>'+
+  '<div class="row">'+btn("proj-restore","Restore v2 (preview)")+btn("proj-export","Export MusicXML/MIDI (simulated)")+navBtn("print","create","Print preview")+"</div>"+
+  '<p aria-live="polite">'+esc(st.settings.msg)+"</p></section>";
+ case "print": return '<section class="card wide"><h2>Print preview — Letter / A4</h2><p>Black on white, notation + TAB + event list. Audio/takes excluded unless explicitly selected.</p>'+scoreSVG(st)+eventList()+
+  '<div class="row">'+btn("print-go","Print (browser dialog)")+"</div></section>";
+ case "review": {const r=st.review;return '<section class="card wide"><h2>Evidence, capstone & packet</h2>'+
+  '<table><thead><tr><th>Evidence kind</th><th>Scope</th><th>Result</th></tr></thead><tbody>'+
+  st.evidence.map(e=>"<tr><td>"+esc(e.kind)+"</td><td>"+esc(e.scope)+"</td><td>"+esc(e.result)+"</td></tr>").join("")+"</tbody></table>"+
+  '<p>Capstone plan: play a cue-free phrase, then a distinct delayed transfer task. Run the capstone journey for independent-rubric assessment. Self-directed review is valid; evidence kinds stay distinct (familiarity ≠ transfer ≠ delayed).</p>'+
+  '<div class="row">'+navBtn("capstone","progress","Capstone journey","primary")+" "+btn("packet-send","Prepare PracticePacket (optional)")+btn("packet-accept","Accept suggestion")+btn("packet-decline","Decline suggestion")+"</div>"+
+  '<p aria-live="polite">'+esc(r.msg)+"</p></section>";}
+ case "settings": return '<section class="card wide"><h2>Settings, privacy & recovery</h2>'+
+  '<div class="row">'+btn("set-backup","Backup now (takes excluded)")+btn("set-restore","Restore…")+btn("set-delete","Delete all local data")+btn("left-toggle","Left-hand layout","aria-pressed=\""+st.prefs.left+"\"")+"</div>"+
+  (st.settings.collision?'<p><span class="pill warn">Collision</span> Restored Study v2 conflicts with current v3. <span class="row">'+btn("set-keep","Keep current")+btn("set-replace","Replace with v2")+"</span></p>":"")+
+  '<p aria-live="polite">'+esc(st.settings.msg||"Local-first. No account. Corrupt/migration states preview before any destructive step.")+"</p>"+
+  '<p class="specimen serif">Score &amp; Stage — Aa Gg 1234567890</p><p class="num">Tempo numerals tabular: 60 · 72 · 96 · 120 BPM. Type: Fraunces/Source Serif 4 + Archivo/Inter (OFL candidates; system fallback in this prototype, labeled).</p></section>';
+
+ case "ear": {const e=st.ear,q=EAR_QS[e.q];return '<section class="card wide hero"><p class="eyebrow">Ear training · question '+(e.q+1)+' of '+EAR_QS.length+'</p><h2>'+q.prompt+'</h2>'+
+  '<p><span class="pill warn">simulated playback — no real audio</span></p>'+
+  '<div class="row">'+btn("ear-play",e.played?"↻ Replay (simulated)":"▶ Play tones (simulated)","class=\"primary\"")+'</div>'+
+  (e.played?'<p class="muted">Playback state simulated only. No tones sounded; choices demonstrate the workflow, not hearing.</p>':'<p class="muted">Answer options unlock after playback; the answer is withheld until you attempt.</p>')+
+  '<div class="choices" role="group" aria-label="Answer choices">'+q.options.map((o,i)=>btn("ear-choice",o,'data-index="'+i+'" aria-pressed="'+(e.choice===i)+'"'+(e.played&&e.choice===null?"":" disabled"))).join("")+"</div>"+
+  '<p aria-live="polite"><strong>'+esc(e.feedback)+'</strong></p>'+
+  '<div class="row">'+btn("ear-reveal","Reveal explanation")+btn("ear-next","Next question →",e.choice===null||e.q>=EAR_QS.length-1?"disabled":"")+"</div>"+
+  (e.revealed?'<p>'+q.why+'</p>':"")+
+  '<p class="small muted">Results so far: '+(e.results.filter(Boolean).join(" · ")||"none")+'. Simulated UI choices only; no ear-training evidence recorded.</p></section>';}
+ case "sight": {const sg=st.sight;
+  return '<section class="card wide hero"><p class="eyebrow">Sight-reading · original exercise</p><h2>Read, then play — cues fade</h2>'+
+  '<div class="musicwrap">'+readNotation(SIGHT_PHRASE,3,sg.cue)+'<p class="small muted">Sounding-pitch notation · D major (F♯ C♯) · 3/4 · quarter notes · capo 0 / standard tuning for optional positions. Cue level '+sg.cue+'/2.</p></div>'+
+  '<div class="row">'+btn("sight-fade","Fade cue",sg.cue===0?"disabled":"")+btn("sight-attempt","I played it — self-check","class=\"primary\"")+btn("sight-reset","Reset cues")+"</div>"+
+  '<p aria-live="polite"><strong>'+esc(sg.feedback)+'</strong></p>'+
+  (sg.attempted?'<p>Line revealed for checking: <strong class="serif">'+SIGHT_PHRASE.map(n=>n.name).join(" · ")+'</strong></p>':"")+"</section>";}
+ case "transfer": {const tr=st.transfer;return '<section class="card wide hero"><p class="eyebrow">Delayed transfer · unseen content</p><h2>Cue-free transfer phrase</h2>'+
+  '<p>Practice phrase was G major, tied C4. This task is <strong>different material</strong>: key D contour, no tie, no cues. '+
+  'Evidence states stay honest: <span class="pill">familiarity</span> same-phrase rehearsal · <span class="pill">transfer</span> unseen, same session · <span class="pill warn">delayed</span> unseen after a real delay.</p>'+
+  (tr.stage==="ready"?'<div class="row">'+btn("transfer-start","Start cue-free attempt","class=\"primary\"")+"</div>":
+   tr.stage==="playing"?'<div class="musicwrap">'+readNotation(TRANSFER_PHRASE,4,0)+'<p class="small muted">Sounding pitch · D major · 4/4 · original quarter-note line. Read the notation and play, then finish.</p></div>'+
+   '<div class="row">'+btn("transfer-finish-now","Finish — same-session transfer")+btn("transfer-finish-delayed","Finish — delayed (simulated delay)")+"</div>":
+   '<p><span class="pill good">'+esc(tr.evidence)+'</span></p>')+
+  '<p aria-live="polite">'+esc(tr.feedback)+'</p></section>';}
+ case "capstone": {const c=st.capstone;const crit=[["tempo","Tempo stability","Holds chosen tempo through the full phrase"],["accuracy","Pitch accuracy","Self-checked against score; wrong-octave = not yet"],["cuefree","Cue-free completion","No cues, no stopping to hunt"],["musicality","Musicality","Phrasing, dynamics, clean endings"]];
+  return '<section class="card wide hero"><p class="eyebrow">Assessment · independent rubric</p><h2>Capstone journey</h2>'+
+  '<p>Finish the simulated cue-free rehearsal (step 4), confirm it here, attempt the distinct transfer, then rate each criterion honestly. A complete self-review is not mastery. <strong>Self-directed completion is valid</strong> — a teacher packet is optional and confers no grade uplift.</p>'+
+  '<div class="row">'+navBtn("guided","today","1 · Cue-free phrase")+btn("capstone-rehearsed",c.rehearsed?"Rehearsal recorded":"Confirm completed rehearsal",c.rehearsed?"disabled":"")+navBtn("transfer","learn","2 · Transfer phrase")+"</div>"+
+  '<table class="rubric"><thead><tr><th>Criterion</th><th>Standard</th><th>Your rating</th></tr></thead><tbody>'+
+  crit.map(x=>"<tr><td>"+x[1]+"</td><td>"+x[2]+"</td><td>"+["not yet","developing","secure"].map(v=>btn("capstone-rate",v,'data-criterion="'+x[0]+'" data-value="'+v+'" aria-pressed="'+(c.ratings[x[0]]===v)+'"'+(c.done?" disabled":""))).join(" ")+"</td></tr>").join("")+"</tbody></table>"+
+  '<div class="row">'+btn("capstone-finish","Complete self-review","class=\"primary\""+(c.done?" disabled":""))+navBtn("review","progress","Evidence & optional packet")+"</div>"+
+  '<p aria-live="polite"><strong>'+esc(c.feedback)+'</strong></p></section>';}
+ case "fingering": {const f=st.fingering;const alts={A:{label:"A · Position playing",body:"D5 string 1 fret 10 → C4 string 2 fret 1. Big shift; bright timbre; voice leading G→C by leap.",note:"Playability: shift risk at tempo; good for position-shift training."},
+  B:{label:"B · String-crossing",body:"D5 string 2 fret 15 → C4 string 3 fret 5. Same pitches, alternate timbre, a larger shift from fret 15 to 5.",note:"Playability: substantial shift; check fret-15 intonation."},
+  C:{label:"C · Smaller melody shift",body:"D5 string 1 fret 10 → C4 string 3 fret 5. Same two target pitches; smaller fret shift than A or B.",note:"Playability: C4 at fret 5 can ring with C3 at string 5 fret 3; preserve the other events."}};
+  return '<section class="card wide hero"><p class="eyebrow">Fingering · phrase-aware</p><h2>Same phrase, three fingerings</h2>'+
+  '<div class="choices">'+Object.keys(alts).map(k=>btn("fingering-sel",alts[k].label,'data-value="'+k+'" aria-pressed="'+(f.sel===k)+'"')).join("")+"</div>"+
+  '<div class="musicwrap"><p class="serif" style="font-size:1.2rem">'+alts[f.sel].body+'</p><p>'+alts[f.sel].note+'</p></div>'+
+  '<div class="row">'+navBtn("guided","today","Open original guided phrase","primary")+navBtn("arrange","create","Compare as derivative")+"</div>"+
+  '<p class="small muted">These are alternate two-event positions in standard tuning/capo 0. Full phrase fingering and voice-leading validation remain pending.</p></section>';}
+ case "fingerstyle": {const m=st.finger.mode;return '<section class="card wide hero"><p class="eyebrow">Technique · right hand</p><h2>Fingerstyle vs pick — same pattern (standard tuning, capo 0)</h2>'+
+  '<div class="row">'+btn("finger-fs","Fingerstyle (PIMA)",'aria-pressed="'+(m==="fingerstyle")+'"')+btn("finger-pick","Pick (down/up)",'aria-pressed="'+(m==="pick")+'"')+"</div>"+
+  (m==="fingerstyle"?'<table><thead><tr><th>Beat</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><td>String</td><td>6 (bass G2)</td><td>3</td><td>2</td><td>1</td></tr><tr><td>Finger</td><td><strong>P</strong> thumb</td><td><strong>I</strong> index</td><td><strong>M</strong> middle</td><td><strong>A</strong> ring</td></tr></tbody></table><p>Thumb owns bass independence; fingers stay assigned per string. Dose: 3 × 2 min, stop on pain.</p>'
+  :'<table><thead><tr><th>Beat</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><td>String</td><td>6 (bass G2)</td><td>3</td><td>2</td><td>1</td></tr><tr><td>Pick</td><td><strong>↓</strong> down</td><td><strong>↑</strong> up</td><td><strong>↓</strong> down</td><td><strong>↑</strong> up</td></tr></tbody></table><p>Alternate picking keeps the grid; accent beat 1. Same pitches, different articulation.</p>')+
+  '<div class="row">'+navBtn("guided","today","Open separate guided phrase","primary")+"</div></section>";}
+ case "sets": {const g=st.sets;const items=[["folk","Folk set — original strum study"],["blues","Blues set — 12-bar original"],["classical","Classical set — arpeggio study"],["fingerstyle","Fingerstyle set — PIMA study"]];
+  return '<section class="card wide hero"><p class="eyebrow">Genre sets · setlist</p><h2>Filter a set, assign to Play</h2>'+
+  '<div class="row" role="group" aria-label="Genre filter">'+["all","folk","blues","classical","fingerstyle"].map(x=>btn("sets-genre",x,'data-value="'+x+'" aria-pressed="'+(g.genre===x)+'"')).join("")+"</div>"+
+  '<table><thead><tr><th>Set</th><th>Genre</th><th></th></tr></thead><tbody>'+
+  items.filter(i=>g.genre==="all"||i[0]===g.genre).map(i=>"<tr><td>"+i[1]+"</td><td>"+i[0]+"</td><td>"+btn("sets-assign","Assign to Play",'data-value="'+i[1]+'"')+"</td></tr>").join("")+"</tbody></table>"+
+  '<p aria-live="polite">'+esc(g.feedback)+'</p>'+(g.assigned?'<div class="row">'+navBtn("play","play","See selected practice card","primary")+"</div>":"")+"</section>";}
+ case "progression": {const pr=st.progression;const steps=[["Motif","Two notes: G4 → B4. Sing it, play it, own it."],["Variation","Same motif, rhythm displaced: dotted G4, B4 on the off-beat; bass answers D3."],["Contrast","New contour against the motif: tied C4 over C3 bass — tension, then return to the motif to close."]];
+  return '<section class="card wide hero"><p class="eyebrow">Composition learning</p><h2>Motif → variation → contrast</h2>'+
+  '<div class="choices">'+steps.map((x,i)=>btn("prog-step",(pr.done.includes(i)?"✓ ":"")+(i+1)+". "+x[0],'data-value="'+i+'" aria-pressed="'+(pr.step===i)+'"')).join("")+"</div>"+
+  '<div class="musicwrap"><p class="serif" style="font-size:1.2rem">'+steps[pr.step][1]+'</p></div>'+
+  '<div class="row">'+btn("prog-done","Mark step complete","class=\"primary\"")+navBtn("composer","create","Open in composer")+"</div>"+
+  '<p class="small muted">Original material only. Completion is self-checked composition evidence, not a grade.</p></section>';}
+ case "item": return '<section class="card wide hero"><p class="eyebrow">Private library · item detail</p><h2>Score &amp; Stage Study</h2>'+
+  '<table><tbody><tr><th>Source</th><td>Original in-app fixture (simulated private item)</td></tr><tr><th>Rights</th><td>Private, offline; never uploaded; held items stay unplayable</td></tr><tr><th>Content</th><td>2 measures, melody+bass, key G, sounding pitch</td></tr><tr><th>Versions</th><td>v'+st.exportFlow.version+' current · v2 · v1 (restore previews first)</td></tr></tbody></table>'+
+  '<div class="row">'+navBtn("score","play","Open in reader","primary")+navBtn("arrange","create","Derivative compare")+navBtn("export","create","Export / restore")+"</div></section>";
+ case "export": {const x=st.exportFlow;return '<section class="card wide hero"><p class="eyebrow">Export / restore · preview first</p><h2>Nothing changes without preview</h2>'+
+  (x.stage==="preview"?'<p>Export preview (simulated): MusicXML + MIDI + PDF of Study v'+x.version+'. <strong>Takes excluded</strong> unless explicitly selected. Restore preview: v2 differs in 1 note duration.</p><div class="row">'+btn("export-confirm","Confirm export","class=\"primary\"")+btn("export-collision","Restore v2…")+btn("export-cancel","Cancel")+"</div>":
+   x.stage==="collision"?'<p><span class="pill warn">Collision</span> Restoring v2 would replace the current version. Keep current, replace, or cancel — no silent overwrite.</p><div class="row">'+btn("export-keep","Keep current version")+btn("export-replace","Replace with v2")+btn("export-cancel","Cancel restore")+"</div>":
+   '<p aria-live="polite"><strong>'+esc(x.feedback)+'</strong></p><div class="row">'+btn("export-reset","Back to preview")+"</div>")+"</section>";}
+
+ case "perform": return performScreen(st);
+ case "path": return pathScreen(st);
+ case "drills": return drillsScreen(st);
+ case "repertoire": return repertoireScreen(st);
+ case "tuning": return tuningScreen(st);
+ case "phrase": return phraseScreen(st);
+ case "recital": return recitalScreen(st);
+ case "portfolio": return portfolioScreen(st);
+ default: return '<section class="card wide"><h2>'+esc(st.route)+'</h2><p>Unknown route.</p></section>';
+ }
+}
+function transportHTML(st){
+ const t=st.task;
+ if(st.route==="perform")return '<div class="row transport-primary"><button id="stopBtn" data-act="t-stop">■ STOP</button>'+btn("t-play",t.playing?"❚❚ Pause":t.paused?"▶ Resume":t.done?"▶ Replay":"▶ Play",'class="primary" aria-pressed="'+t.playing+'"')+'<span class="status num" aria-live="off">'+transportDescriptor(st)+'</span></div><div class="performance-footer-controls">'+btn("r5-prev","Previous")+btn("t-tempo-dec","Tempo −")+btn("t-tempo-inc","Tempo +")+btn("t-loop","Loop",'aria-pressed="'+t.loop+'"')+btn("next-step","Next")+'</div>';
+ return '<div class="row transport-primary"><button id="stopBtn" data-act="t-stop">■ STOP</button>'+btn("t-play",t.playing?"❚❚ Pause":t.paused?"▶ Resume":t.done?"▶ Replay":"▶ Play","class=\"primary\" aria-pressed=\""+t.playing+"\"")+
+ '<span class="status num" aria-live="polite">'+transportDescriptor(st)+'</span></div><div class="row">'+
+ btn("t-tempo-dec" ,"Tempo −")+ '<span class="num"><strong>'+t.tempo+" BPM</strong></span>"+btn("t-tempo-inc","Tempo +")+
+ btn("t-loop","Loop m"+t.loopA+"–"+t.loopB,"aria-pressed=\""+t.loop+"\"")+btn("next-step","Next →")+navBtn("tuner","play","Tune")+"</div>";
+}
+
+/* ============ Review harness (outside app viewport) ============ */
+const ROUTE_MAP=[ /* id, label, screen, state init key */
+ ["F22","Graph/placement","path"],["F23","Today planner","path"],["F24","Sight/ear transfer","drills"],
+ ["F25","Evidence/journal","path"],["F26","Score model","score"],["F27","Engraving/TAB","perform"],
+ ["F28","Import","import"],["F29","Library/repertoire","repertoire"],["F30","Transport/loops","perform"],
+ ["F31","Profile/tuner","tuning"],["F32","Fingering","phrase"],["F33","Technique","phrase"],
+ ["F34","Fingerstyle","phrase"],["F35","Listen/record","guided"],["F36","Theory","phrase"],
+ ["F37","Groove","recital"],["F38","Band/improv","band"],["F39","Genre/sets","recital"],
+ ["F40","Composer","composer"],["F41","Composition","progression"],["F42","Arrangement","arrange"],
+ ["F43","Projects/export/print","portfolio"],["F44","Adaptive nav","home"],["F45","Accessibility","settings"],
+ ["F46","Portfolio/capstone","portfolio"],["F47","Reliability/recovery","settings"],
+ ["L1","Tuner (legacy)","tuner"],["L2","Mastery+SRS","exercise"],["L3","Style Of","style"],
+ ["L4","58 lessons","lessons"],["L5","Teacher packet","review"]];
+const SCENARIOS={
+ J01:st=>{st.route="home";st.tab="today";st.capture.permission="denied";},
+ J02:st=>{st.route="guided";st.budget=5;st.task.playing=false;st.task.beat=2;st.task.measure=1;},
+ J03:st=>{st.route="placement";st.placement.stage="done";st.placement.level="Provisional: intermediate — prerequisite gap: barre-chord transitions (strict readiness not claimed).";},
+ J04:st=>{st.route="guided";st.capture.status="unknown";st.capture.msg="Couldn't distinguish (simulated abstention). Use reference/self-check.";},
+ J05:st=>{st.route="score";st.task.loop=true;st.task.beat=4;st.task.measure=2;},
+ J06:st=>{st.route="guided";st.task.step=1;st.task.tempo=64;},
+ J07:st=>{st.route="ear";st.exercise={selected:null,feedback:"",revealed:false};},
+ J08:st=>{st.route="import";st.importFlow.stage="choose";},
+ J09:st=>{st.route="guided";st.task.playing=true;st.task.countIn=0;},
+ J10:st=>{st.route="home";},
+ J11:st=>{st.route="score";st.prefs.big=true;st.prefs.hc=true;},
+ J12:st=>{st.route="composer";st.composer.notes[0].dur=1.5;st.task.loop=true;st.task.beat=5;st.task.measure=2;},
+ J13:st=>{st.route="guided";st.prefs.theme="dark";},
+ J14:st=>{st.route="band";st.band.mode="follow";st.band.phase="locked";},
+ J15:st=>{st.route="composer";},
+ J16:st=>{st.route="guided";st.capture.status="idle";st.capture.permission="granted";},
+ J17:st=>{st.route="capstone";},
+ J18:st=>{st.route="settings";st.settings.collision=true;st.settings.msg="Restore preview: collision detected (simulated).";}
+};
+let assertionResults=[];
+function runAssertions(){
+ const R=[];const ok=(name,cond)=>R.push({name,pass:!!cond});
+ /* music dataset */
+ ok("pitch=fret arithmetic all events",EVENTS.filter(e=>e.midi!==null).every(e=>TUNING[e.string]+e.fret===e.midi));
+ for(const v of["melody","bass"])for(const m of[1,2]){
+  const sum=EVENTS.filter(e=>e.voice===v&&e.measure===m).reduce((a,e)=>a+e.dur,0);
+  ok(v+" measure "+m+" sums to 4 beats",sum===4);}
+ ok("tie same pitch",EVENTS.find(e=>e.id==="m6").midi===EVENTS.find(e=>e.id==="m7").midi);
+ ok("C4 positions exact",C4_CORRECT.every(c=>TUNING[c.string]+c.fret===60)&&TUNING[5]+3===48);
+ ok("no simultaneous same-string conflict",(()=>{const seen={};for(const e of EVENTS){if(!e.string)continue;const k=e.onset+"/"+e.string;if(seen[k])return false;seen[k]=1;}return true;})());
+ /* capture machine counterexamples */
+ let st=initialState();reduce(st,{type:"capture",to:"saved"});
+ ok("save while idle rejected",st.capture.status==="idle"&&lastRejection!=="");
+ st=initialState();st.capture.permission="denied";reduce(st,{type:"capture",to:"recording"});
+ ok("record denied → denied state",st.capture.status==="denied");
+ reduce(st,{type:"capture",to:"saved"});
+ ok("save after deny rejected",st.capture.status==="denied");
+ st=initialState();reduce(st,{type:"capture",to:"recording"});reduce(st,{type:"capture",to:"listening"});
+ ok("record→listen silent transition rejected",st.capture.status==="recording");
+ reduce(st,{type:"capture",to:"unsavedTake"});reduce(st,{type:"capture",to:"saved"});
+ ok("record→stop→save valid path",st.capture.status==="saved");
+ /* band single source */
+ st=initialState();reduce(st,{type:"band-mode",mode:"follow"});reduce(st,{type:"play"});
+ ok("Follow descriptor never says Anchor",bandDescriptor(st).includes("Follow")&&!transportDescriptor(st).includes("Anchor"));
+ ok("Follow has no fixed grade",bandDescriptor(st).includes("NO fixed timing grade"));
+ /* navigation preserves Home + Back */
+ st=initialState();reduce(st,{type:"nav",route:"learn",tab:"learn"});reduce(st,{type:"back"});
+ ok("Back returns Home",st.route==="home");
+ /* resize/pref change retains task state */
+ st=initialState();st.task.beat=5;st.task.measure=2;st.task.loop=true;st.composer.notes[0].dur=1.5;
+ reduce(st,{type:"pref",key:"theme",value:"dark"});reduce(st,{type:"pref",key:"big",value:true});
+ ok("theme/200% retains measure+loop+draft",st.task.measure===2&&st.task.loop&&st.composer.notes[0].dur===1.5);
+ /* stop semantics */
+ st=initialState();st.task.loop=true;reduce(st,{type:"play"});st.task.countIn=0;reduce(st,{type:"stop"});
+ ok("Stop halts, loop pref retained, UI stopped",!st.task.playing&&st.task.loop&&transportDescriptor(st).startsWith("Stopped"));
+ /* next advances */
+ st=initialState();reduce(st,{type:"next"});
+ ok("Next advances step",st.task.step===1);
+ /* all rendered controls bound */
+ const controls=[...document.querySelectorAll("#app button,#transport button")];const unbound=controls.filter(b=>!b.disabled&&!Object.hasOwn(ACTIONS,b.dataset.act));
+ ok("all app/transport buttons bound or disabled ("+document.querySelectorAll("#app button,#transport button").length+" checked)",controls.length>0&&unbound.length===0);
+ ok("route map covers F22–F47 + L1–L5 (31)",ROUTE_MAP.length===31);
+ ok("scenarios J01–J18 defined",Object.keys(SCENARIOS).length===18);
+ /* Round 4 */
+ st=initialState();reduce(st,{type:"ear-choice",index:1});
+ ok("ear answer withheld before playback",st.ear.choice===null);
+ reduce(st,{type:"ear-play"});reduce(st,{type:"ear-choice",index:1});
+ ok("ear interval correct after playback",st.ear.feedback.startsWith("✓"));
+ ok("transfer phrase differs from practice phrase",TRANSFER_PHRASE.map(n=>n.name).join()!==EVENTS.filter(e=>e.voice==="melody"&&e.midi).map(e=>e.name).join());
+ st=initialState();reduce(st,{type:"transfer-start"});reduce(st,{type:"transfer-finish",when:"delayed"});
+ ok("delayed evidence labeled simulated, not relabeled familiarity",st.transfer.evidence.includes("delayed")&&st.evidence.at(-1).kind.includes("delayed"));
+ st=initialState();reduce(st,{type:"capstone-finish"});
+ ok("capstone blocked until all criteria rated",!st.capstone.done);
+ for(const k of["tempo","accuracy","cuefree","musicality"])reduce(st,{type:"capstone-rate",criterion:k,value:"secure"});
+ st.task.step=3;st.task.cue=false;reduce(st,{type:"play"});for(let i=0;i<24;i++)reduce(st,{type:"tick"});reduce(st,{type:"capstone-rehearsed"});reduce(st,{type:"transfer-start"});reduce(st,{type:"transfer-finish",when:"now"});reduce(st,{type:"capstone-finish"});
+ ok("capstone completes self-directed, no independent mastery claim",st.capstone.done&&st.capstone.feedback.includes("Not independently verified"));
+ ok("fingering alternatives same sounding pitch",TUNING[1]+10===74&&TUNING[2]+15===74&&TUNING[2]+1===60&&TUNING[3]+5===60);
+ st=initialState();ok("C4 cells standard capo0 = B1+G5",JSON.stringify(c4Cells(st))===JSON.stringify([{string:2,fret:1},{string:3,fret:5}]));
+ reduce(st,{type:"profile-capo",delta:2});
+ ok("capo 2 recomputes C4 cells",c4Cells(st).every(c=>cellMidi(st,c.string,c.fret)===60)&&!c4Cells(st).some(c=>c.string===2&&c.fret===1));
+ reduce(st,{type:"profile-tuning",value:"dropD"});st.profile.capo=0;
+ ok("drop D recomputes string 6 pitch",cellMidi(st,6,0)===38&&pitchName(38)==="D2");
+ st=initialState();reduce(st,{type:"sets-genre",value:"blues"});reduce(st,{type:"sets-assign",value:"Blues set"});
+ ok("genre filter + play assignment state",st.sets.genre==="blues"&&!!st.sets.assigned);
+ st=initialState();reduce(st,{type:"progression-done"});reduce(st,{type:"progression-done"});
+ ok("composition progression advances motif→variation→contrast",st.progression.step===2&&st.progression.done.length===2);
+ st=initialState();reduce(st,{type:"export-stage",value:"done",msg:"Cancelled"});
+ ok("export cancel leaves stage done with no overwrite claim",st.exportFlow.feedback==="Cancelled");
+ ok("58 stable lesson IDs unique",LESSONS.length===58&&new Set(LESSONS.map(l=>l.id)).size===58&&LESSONS[57].id==="lesson_capstone"&&LESSONS[0].id==="lesson_01_open_strings");
+ st=initialState();reduce(st,{type:"composer-incomplete"});
+ ok("incomplete draft totals detected",!draftComplete(st.composer.notes));
+ ok("new routes have parent tabs",["ear","sight","transfer","capstone","fingering","fingerstyle","sets","progression","item","export"].every(r=>Object.hasOwn(PARENT_TAB,r)));
+
+ /* Round 5 */
+ ok("R5 routes have parent tabs",["perform","path","drills","repertoire","tuning","phrase","recital","portfolio"].every(r=>Object.hasOwn(PARENT_TAB,r)));
+ st=initialState();ok("perf phase preparation→mid-phrase→paused→end",perfPhase(st).startsWith("Preparation"));
+ reduce(st,{type:"play"});st.task.countIn=0;ok("perf mid-phrase",perfPhase(st)==="Mid-phrase");
+ reduce(st,{type:"pause"});ok("perf paused holds position",perfPhase(st).startsWith("Paused")&&st.task.beat===0);
+ st.task.done=true;st.task.paused=false;ok("perf end-on-win",perfPhase(st).startsWith("Model phrase complete"));
+ st=initialState();reduce(st,{type:"r5-section-loop",a:2,b:2});ok("section loop m2 only",st.task.loop&&st.task.loopA===2&&st.task.loopB===2);
+ reduce(st,{type:"r5-measure",delta:-1});ok("measure traversal moves cursor",st.task.measure===1&&st.task.beat===0&&!st.task.loop);
+ reduce(st,{type:"r5-voice",voice:"bass"});ok("voice mute bass only",!voiceAudible(st,"bass")&&voiceAudible(st,"melody"));
+ reduce(st,{type:"r5-solo",voice:"melody"});reduce(st,{type:"r5-voice",voice:"bass"});ok("solo melody overrides",voiceAudible(st,"melody")&&!voiceAudible(st,"bass"));
+ st=initialState();reduce(st,{type:"r5-journal",value:"  "});ok("empty journal records nothing",st.r5.journal.length===0);
+ reduce(st,{type:"r5-journal",value:"C4 late"});ok("journal is self-report not evidence",st.r5.journal.length===1&&st.evidence.length===3);
+ st=initialState();reduce(st,{type:"r5-drill",value:"dictation"});reduce(st,{type:"r5-drill-play"});
+ ok("drill playback honestly unavailable",st.r5.drill==="dictation"&&st.r5.drillMsg.includes("no ear evidence"));
+ st=initialState();reduce(st,{type:"r5-rep",key:"prov",value:"held — unplayable"});
+ ok("repertoire held filter isolates held item",REPERTOIRE.filter(i=>i.prov===st.r5.rep.prov).length===1&&REPERTOIRE.find(i=>i.prov===st.r5.rep.prov).route===null);
+ st=initialState();reduce(st,{type:"r5-tune-open"});reduce(st,{type:"r5-tune-note",string:6,delta:-2});
+ reduce(st,{type:"r5-tune-name",value:"My drop"});reduce(st,{type:"r5-tune-save"});
+ ok("custom tuning validates and applies",st.profile.tuning==="custom-1"&&openMidi(st,6)===38&&st.r5.savedTunings.some(p=>p.label==="My drop (custom)"));
+ st=initialState();reduce(st,{type:"r5-tune-open"});for(let i=0;i<6;i++)reduce(st,{type:"r5-tune-note",string:1,delta:-1});
+ reduce(st,{type:"r5-tune-save"});ok("invalid custom tuning rejected, profile unchanged",st.profile.tuning==="standard"&&st.r5.tuneEdit.error.startsWith("✕"));
+ reduce(st,{type:"r5-tune-cancel"});ok("tuning cancel closes editor unchanged",!st.r5.tuneEdit.open&&st.profile.tuning==="standard");
+ st=initialState();reduce(st,{type:"profile-tuning",value:"dropD"});
+ ok("TAB remap arithmetic under drop D",EVENTS.filter(e=>e.midi!==null).every(e=>{const f=e.midi-openMidi(st,e.string);return f<0||openMidi(st,e.string)+f===e.midi;}));
+ st=initialState();reduce(st,{type:"r5-pattern",part:"bass",value:"walking"});
+ ok("bass pattern independent of treble",st.r5.pattern.bass==="walking"&&st.r5.pattern.treble==="PIMA");
+ reduce(st,{type:"r5-trade"});reduce(st,{type:"r5-trade"});reduce(st,{type:"r5-trade"});reduce(st,{type:"r5-trade"});
+ ok("trade-fours role flips after 4 bars",st.r5.tradeBar===4&&st.r5.tradeRole.startsWith("band"));
+ st=initialState();reduce(st,{type:"r5-delayed",value:"unavailable"});
+ ok("delayed unavailable not relabeled",st.r5.portfolioMsg.includes("never relabeled"));
+ ok("26 style profiles intact",STYLE_PROFILES.length===26&&new Set(STYLE_PROFILES.map(x=>x.id)).size===26);
+ return R;
+}
+function harnessHTML(){
+ return '<h2>Review harness</h2><p class="small">Outside the app viewport. Hide with the ⚙ button before screenshots. Scenario buttons initialize model state; route buttons open the mapped real screen.</p>'+
+ '<div class="row">'+btn("run-assert","▶ Run assertions","class=\"primary\"")+btn("fold-sim","Fold simulation (labeled)","aria-pressed=\""+S.prefs.fold+"\"")+btn("reset-state","Reset prototype")+"</div>"+
+ '<div id="assertOut" aria-live="polite">'+(assertionResults.length?'<p><strong>'+assertionResults.filter(r=>r.pass).length+"/"+assertionResults.length+" assertions pass</strong></p><ul>"+assertionResults.map(r=>"<li>"+(r.pass?"✓":"✕ FAIL")+" "+esc(r.name)+"</li>").join("")+"</ul>":"<p>Assertions not run yet.</p>")+"</div>"+
+ "<h3>Scenarios J01–J18 (initialize state)</h3><div class=\"row\">"+Object.keys(SCENARIOS).map(j=>btn("scenario",j,'data-j="'+j+'"')).join("")+"</div>"+
+ "<h3>Route map F22–F47 + legacy → screen</h3><table><thead><tr><th>ID</th><th>Capability</th><th>Screen</th></tr></thead><tbody>"+
+ ROUTE_MAP.map(r=>"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+btn("harness-route",r[2],'data-route="'+r[2]+'"')+"</td></tr>").join("")+"</tbody></table>";
+}
+
+/* ============ Render + events ============ */
+let confirmAction=null,lastFocus=null,tickTimer=null,tickTempo=null;
+function applyPrefs(){
+ document.documentElement.dataset.theme=S.prefs.theme;
+ document.documentElement.classList.toggle("hc",S.prefs.hc);
+ document.documentElement.classList.toggle("big",S.prefs.big);
+ document.documentElement.classList.toggle("rm",S.prefs.rm);
+ document.body.classList.toggle("foldsim",S.prefs.fold);document.body.classList.toggle("performance",S.route==="perform");
+ const set=(id,on,label)=>{const el=document.getElementById(id);el.setAttribute("aria-pressed",on);if(label)el.textContent=label;};
+ set("themeBtn",S.prefs.theme==="dark",S.prefs.theme==="dark"?"Light paper":"Dark stage");
+ set("hcBtn",S.prefs.hc);set("bigBtn",S.prefs.big);set("rmBtn",S.prefs.rm);
+}
+function render(focusMain){
+ const active=document.activeElement;const styleInput=document.getElementById("styleQ");const styleValue=styleInput?styleInput.value:null;
+ const focusKey=active&&active.dataset&&active.dataset.act?JSON.stringify(active.dataset):null;
+ const restore=active&&(["tabs","main","transport","harness"].some(id=>document.getElementById(id).contains(active)));
+ applyPrefs();
+ document.getElementById("tabs").innerHTML=TABS.map(t=>'<button data-act="nav" data-route="'+t[2]+'" data-tab="'+t[0]+'" '+(S.tab===t[0]?'aria-current="page"':"")+">"+t[1]+"</button>").join("");
+ document.getElementById("backBtn").disabled=S.stack.length===0;
+ document.getElementById("crumb").textContent="Screen: "+S.route+" · tab: "+S.tab;
+ document.getElementById("main").innerHTML=screen(S);if(styleValue!==null&&S.route==="style"){document.getElementById("styleQ").value=styleValue;}
+ document.getElementById("transport").innerHTML=transportHTML(S);
+ const h=document.getElementById("harness"); if(!h.hidden)h.innerHTML=harnessHTML();
+ if(focusMain)document.getElementById("main").focus({preventScroll:true});
+ else if(restore&&active.id&&document.getElementById(active.id)){document.getElementById(active.id).focus({preventScroll:true});}
+ else if(restore&&focusKey){const replacement=[...document.querySelectorAll("#app [data-act],#transport [data-act],#harness [data-act]")].find(el=>JSON.stringify(el.dataset)===focusKey&&!el.disabled);if(replacement)replacement.focus({preventScroll:true});}
+
+ manageTicks();
+}
+function renderTick(){
+ const t=S.task;
+ for(const el of document.querySelectorAll("#transport .status,#main .transport-status"))el.textContent=transportDescriptor(S);
+ for(const c of document.querySelectorAll("svg .cursor"))c.setAttribute("x",118+18+(t.beat-Number(c.dataset.first||0))*68-2);
+ for(const el of document.querySelectorAll(".perf-phase"))if(el.textContent!==perfPhase(S))el.textContent=perfPhase(S);
+ for(const el of document.querySelectorAll(".perf-section"))el.textContent="Measure "+t.measure+" of 2 · beat "+(Math.floor(t.beat%4)+1);
+ for(const el of document.querySelectorAll(".compact-score"))el.dataset.measure=String(t.measure);
+ const play=document.querySelector("#transport [data-act='t-play']");
+ if(play){play.textContent=t.playing?"❚❚ Pause":t.paused?"▶ Resume":t.done?"▶ Replay":"▶ Play";play.setAttribute("aria-pressed",String(t.playing));}
+}
+function manageTicks(){
+ const should=S.task.playing;
+ if(tickTimer&&(!should||tickTempo!==S.task.tempo)){clearInterval(tickTimer);tickTimer=null;}
+ if(should&&!tickTimer){tickTempo=S.task.tempo;tickTimer=setInterval(()=>{reduce(S,{type:"tick"});renderTick();manageTicks();},Math.max(120,30000/S.task.tempo));}
+}
+function askConfirm(text,fn){document.getElementById("confirmText").textContent=text;confirmAction=fn;document.getElementById("confirmDlg").showModal();}
+const ACTIONS={
+ "harness":el=>{const h=document.getElementById("harness");h.hidden=!h.hidden;el.setAttribute("aria-expanded",!h.hidden);if(!h.hidden)h.innerHTML=harnessHTML();},
+ "nav":el=>{dispatch({type:"nav",route:el.dataset.route,tab:el.dataset.tab||undefined});render(true);},
+ "back":()=>{dispatch({type:"back"});render(true);},
+ "theme":()=>dispatch({type:"pref",key:"theme",value:S.prefs.theme==="dark"?"light":"dark"}),
+ "hc":()=>dispatch({type:"pref",key:"hc",value:!S.prefs.hc}),
+ "big":()=>dispatch({type:"pref",key:"big",value:!S.prefs.big}),
+ "rm":()=>dispatch({type:"pref",key:"rm",value:!S.prefs.rm}),
+ "left-toggle":()=>dispatch({type:"pref",key:"left",value:!S.prefs.left}),
+ "fold-sim":()=>dispatch({type:"pref",key:"fold",value:!S.prefs.fold}),
+ "goal-save":()=>dispatch({type:"goal-save"}),
+ "budget-inc":()=>dispatch({type:"budget",delta:5}),"budget-dec":()=>dispatch({type:"budget",delta:-5}),
+ "t-play":()=>dispatch(S.task.playing?{type:"pause"}:{type:"play"}),
+ "countin-play":()=>dispatch({type:"play"}),
+ "restart-phrase":()=>{reduce(S,{type:"stop"});S.task.beat=0;S.task.measure=1;S.task.done=false;S.task.completedCueFree=false;fitLoop(S);render();},
+ "t-stop":()=>dispatch({type:"stop"}),
+ "t-tempo-inc":()=>dispatch({type:"tempo",delta:2}),"t-tempo-dec":()=>dispatch({type:"tempo",delta:-2}),
+ "tempo-ladder":()=>dispatch({type:"tempo",delta:4}),
+ "t-loop":()=>dispatch({type:"loop"}),"loop-toggle2":()=>dispatch({type:"loop"}),
+ "next-step":()=>dispatch({type:"next"}),
+ "cue-toggle":()=>dispatch({type:"cue"}),
+ "seek-m1":()=>{seekMeasure(S,1);render();},
+ "seek-m2":()=>{seekMeasure(S,2);render();},
+ "cap-listen":()=>dispatch({type:"capture",to:"listening"}),
+ "cap-record":()=>dispatch({type:"capture",to:"recording"}),
+ "cap-stop":()=>dispatch({type:"capture-stop"}),
+ "cap-save":()=>dispatch({type:"capture",to:"saved"}),
+ "cap-discard":()=>askConfirm("Discard the unsaved take? This cannot be undone.",()=>dispatch({type:"capture-discard"})),
+ "cap-delete":()=>askConfirm("Delete the saved take? This cannot be undone.",()=>dispatch({type:"capture-delete"})),
+ "cap-unknown":()=>dispatch({type:"capture",to:"unknown"}),
+ "cap-perm":()=>dispatch({type:"capture-permission",value:S.capture.permission==="denied"?"granted":"denied"}),
+ "cap-quota":()=>dispatch({type:"capture-quota"}),
+ "place-start":()=>dispatch({type:"placement",stage:"doing"}),
+ "place-skip":()=>dispatch({type:"nav",route:"home",tab:"today"}),
+ "place-done":()=>dispatch({type:"placement",stage:"done"}),
+ "place-reset":()=>dispatch({type:"placement",stage:"intro"}),
+ "cell":el=>dispatch({type:"exercise-select",string:+el.dataset.string,fret:+el.dataset.fret}),
+ "ex-check":()=>dispatch({type:"exercise-check"}),
+ "ex-equiv":()=>{const c=c4Cells(S).at(-1);if(c){dispatch({type:"exercise-select",...c});dispatch({type:"exercise-check"});}},
+ "ex-wrong":()=>{for(let str=1;str<=6;str++)for(let f=0;f<=S.profile.frets;f++)if(cellMidi(S,str,f)===48){dispatch({type:"exercise-select",string:str,fret:f});dispatch({type:"exercise-check"});return;}},
+ "ex-reveal":()=>dispatch({type:"exercise-reveal"}),
+ "board-select":()=>dispatch({type:"exercise-select",string:+document.getElementById("boardString").value,fret:+document.getElementById("boardFret").value}),
+ "lib-filter":el=>dispatch({type:"library-filter",value:el.dataset.value}),
+ "imp-valid":()=>dispatch({type:"import",stage:"preview",kind:"valid"}),
+ "imp-warn":()=>dispatch({type:"import",stage:"preview",kind:"warn"}),
+ "imp-bad":()=>dispatch({type:"import",stage:"done",msg:"✕ Unsupported file rejected; nothing imported. Try MusicXML/ABC or the manual card."}),
+ "imp-manual":()=>dispatch({type:"import",stage:"manual"}),
+ "imp-confirm":()=>dispatch({type:"import-confirm"}),
+ "imp-cancel":()=>dispatch({type:"import",stage:"done",msg:"Import cancelled; library unchanged."}),
+ "imp-reset":()=>dispatch({type:"import",stage:"choose"}),
+ "tuner-string":el=>dispatch({type:"tuner-string",string:+el.dataset.string}),
+ "tuner-ref":()=>dispatch({type:"tuner-ref"}),
+ "tuner-perm":()=>dispatch({type:"tuner-permission",value:S.tuner.permission==="denied"?"granted":"denied"}),
+ "band-anchor":()=>dispatch({type:"band-mode",mode:"anchor"}),
+ "band-follow":()=>dispatch({type:"band-mode",mode:"follow"}),
+ "band-role":()=>dispatch({type:"band-role",role:S.band.role==="rhythm"?"lead":"rhythm"}),
+ "band-drop":()=>dispatch({type:"band-phase",phase:S.band.mode==="anchor"?(S.band.phase==="dropout"?"re-entered":"dropout"):(S.band.phase==="hold"?"resync":"hold")}),
+ "band-cue":()=>dispatch({type:"band-phase",phase:S.band.mode==="follow"?"resync":"cued"}),
+ "theory-deg":()=>{document.getElementById("theoryOut").textContent="G major degrees: G=1 A=2 B=3 C=4 D=5 E=6 F♯=7.";},
+ "groove-tap":()=>{document.getElementById("grooveOut").textContent="Tap registered (simulated): offset +12 ms vs grid — calibration example only.";},
+ "style-search":()=>dispatch({type:"style-query",value:document.getElementById("styleQ").value}),
+ "style-select":el=>dispatch({type:"style-select",value:el.dataset.value}),
+ "comp-note":el=>dispatch({type:"composer-select",index:+el.dataset.index}),
+ "comp-insert-note":()=>dispatch({type:"composer-insert",kind:"note",midi:+document.getElementById("draftPitch").value}),
+ "comp-insert-rest":()=>dispatch({type:"composer-insert",kind:"rest"}),
+ "comp-remove":()=>dispatch({type:"composer-remove"}),
+ "comp-dur":el=>dispatch({type:"composer-dur",dur:+el.dataset.dur}),
+ "comp-voice":()=>dispatch({type:"composer-voice"}),
+ "comp-undo":()=>dispatch({type:"composer-undo"}),
+ "comp-save":()=>dispatch({type:"composer-save"}),
+ "comp-reopen":()=>dispatch({type:"composer-reopen"}),
+ "arr-a":()=>dispatch({type:"arrange",variant:"A"}),"arr-b":()=>dispatch({type:"arrange",variant:"B"}),
+ "arr-apply":()=>dispatch({type:"arrange-apply"}),"arr-cancel":()=>dispatch({type:"arrange-cancel"}),
+ "proj-restore":()=>dispatch({type:"settings",msg:"Restore preview: v2 differs in 1 note duration. Confirm in Settings → Restore.",collision:true}),
+ "proj-export":()=>dispatch({type:"settings",msg:"Export prepared (simulated): MusicXML + MIDI + PDF; takes excluded."}),
+ "print-go":()=>window.print(),
+ "packet-send":()=>dispatch({type:"packet",value:"sent"}),
+ "packet-accept":()=>dispatch({type:"packet",value:"accepted"}),
+ "packet-decline":()=>dispatch({type:"packet",value:"declined"}),
+ "set-backup":()=>dispatch({type:"settings",msg:"Backup written (simulated). Takes excluded by default."}),
+ "set-restore":()=>dispatch({type:"settings",msg:"Restore preview loaded; collision check below.",collision:true}),
+ "set-delete":()=>askConfirm("Delete ALL local data? This cannot be undone.",()=>dispatch({type:"settings",msg:"All local data deleted (simulated).",collision:false})),
+ "set-keep":()=>dispatch({type:"settings",msg:"Kept current v3; restore discarded.",collision:false}),
+ "set-replace":()=>dispatch({type:"settings",msg:"Replaced with v2 after preview (simulated).",collision:false}),
+ "confirm-yes":()=>{const action=confirmAction;confirmAction=null;document.getElementById("confirmDlg").close();if(action)action();},
+ "confirm-no":()=>{document.getElementById("confirmDlg").close();confirmAction=null;},
+ "run-assert":()=>{assertionResults=runAssertions();render();},
+ "reset-state":()=>{S=initialState();assertionResults=[];render(true);},
+ "scenario":el=>{const keep=S.prefs;S=initialState();S.prefs=keep;SCENARIOS[el.dataset.j](S);S.tab=PARENT_TAB[S.route];S.msg="Scenario "+el.dataset.j+" initialized.";render(true);},
+ "harness-route":el=>{dispatch({type:"nav",route:el.dataset.route});render(true);},
+ "ear-play":()=>dispatch({type:"ear-play"}),
+ "ear-choice":el=>dispatch({type:"ear-choice",index:+el.dataset.index}),
+ "ear-next":()=>dispatch({type:"ear-next"}),"ear-reveal":()=>dispatch({type:"ear-reveal"}),
+ "sight-fade":()=>dispatch({type:"sight-cue"}),"sight-attempt":()=>dispatch({type:"sight-attempt"}),"sight-reset":()=>dispatch({type:"sight-cue-reset"}),
+ "transfer-start":()=>dispatch({type:"transfer-start"}),
+ "transfer-finish-now":()=>dispatch({type:"transfer-finish",when:"now"}),
+ "transfer-finish-delayed":()=>dispatch({type:"transfer-finish",when:"delayed"}),
+ "capstone-rate":el=>dispatch({type:"capstone-rate",criterion:el.dataset.criterion,value:el.dataset.value}),
+ "capstone-finish":()=>dispatch({type:"capstone-finish"}),
+ "capstone-rehearsed":()=>dispatch({type:"capstone-rehearsed"}),
+ "fingering-sel":el=>dispatch({type:"fingering",value:el.dataset.value}),
+ "finger-fs":()=>dispatch({type:"finger-mode",value:"fingerstyle"}),
+ "finger-pick":()=>dispatch({type:"finger-mode",value:"pick"}),
+ "profile-tuning":el=>dispatch({type:"profile-tuning",value:el.dataset.value}),
+ "profile-capo-inc":()=>dispatch({type:"profile-capo",delta:1}),
+ "profile-capo-dec":()=>dispatch({type:"profile-capo",delta:-1}),
+ "profile-frets":el=>dispatch({type:"profile-frets",value:+el.dataset.value}),
+ "profile-instrument":el=>dispatch({type:"profile-instrument",value:+el.dataset.value}),
+ "sets-genre":el=>dispatch({type:"sets-genre",value:el.dataset.value}),
+ "sets-assign":el=>dispatch({type:"sets-assign",value:el.dataset.value}),
+ "prog-step":el=>dispatch({type:"progression-step",value:+el.dataset.value}),
+ "prog-done":()=>dispatch({type:"progression-done"}),
+ "item-open":el=>{dispatch({type:"item-open",value:el.dataset.value});render(true);},
+ "comp-incomplete":()=>dispatch({type:"composer-incomplete"}),
+ "export-confirm":()=>dispatch({type:"export-stage",value:"done",msg:"Export prepared (simulated). Takes excluded; original unchanged."}),
+ "export-collision":()=>dispatch({type:"export-stage",value:"collision"}),
+ "export-keep":()=>dispatch({type:"export-stage",value:"done",msg:"Kept current version; restore discarded. Nothing overwritten."}),
+ "export-replace":()=>dispatch({type:"export-stage",value:"done",msg:"Replaced with v2 after explicit preview (simulated).",version:2}),
+ "export-cancel":()=>dispatch({type:"export-stage",value:"done",msg:"Cancelled — library and versions unchanged."}),
+ "export-reset":()=>dispatch({type:"export-stage",value:"preview"}),
+
+ "r5-panel":()=>dispatch({type:"r5-panel"}),
+ "r5-prev":()=>dispatch({type:"r5-prev"}),
+ "r5-zoom-inc":()=>dispatch({type:"r5-zoom",delta:0.25}),"r5-zoom-dec":()=>dispatch({type:"r5-zoom",delta:-0.25}),
+ "r5-measure-inc":()=>dispatch({type:"r5-measure",delta:1}),"r5-measure-dec":()=>dispatch({type:"r5-measure",delta:-1}),
+ "r5-loop-m1":()=>dispatch({type:"r5-section-loop",a:1,b:1}),"r5-loop-m2":()=>dispatch({type:"r5-section-loop",a:2,b:2}),"r5-loop-all":()=>dispatch({type:"r5-section-loop",a:1,b:2}),
+ "r5-voice-melody":()=>dispatch({type:"r5-voice",voice:"melody"}),"r5-voice-bass":()=>dispatch({type:"r5-voice",voice:"bass"}),
+ "r5-solo-melody":()=>dispatch({type:"r5-solo",voice:"melody"}),"r5-solo-bass":()=>dispatch({type:"r5-solo",voice:"bass"}),
+ "r5-path":el=>dispatch({type:"r5-path",value:el.dataset.value}),
+ "r5-plan":el=>dispatch({type:"r5-plan",value:+el.dataset.value}),
+ "r5-journal":()=>dispatch({type:"r5-journal",value:document.getElementById("journalText").value}),
+ "r5-drill":el=>dispatch({type:"r5-drill",value:el.dataset.value}),
+ "r5-drill-play":()=>dispatch({type:"r5-drill-play"}),
+ "r5-tune-open":()=>dispatch({type:"r5-tune-open"}),"r5-tune-cancel":()=>dispatch({type:"r5-tune-cancel"}),
+ "r5-tune-inc":el=>dispatch({type:"r5-tune-note",string:+el.dataset.string,delta:1}),
+ "r5-tune-dec":el=>dispatch({type:"r5-tune-note",string:+el.dataset.string,delta:-1}),
+ "r5-tune-save":()=>{reduce(S,{type:"r5-tune-name",value:document.getElementById("tuneName").value});dispatch({type:"r5-tune-save"});},
+ "r5-tabmode-hold":()=>dispatch({type:"r5-tabmode",value:"hold"}),"r5-tabmode-remap":()=>dispatch({type:"r5-tabmode",value:"remap"}),
+ "r5-phrase":el=>dispatch({type:"r5-phrase",value:el.dataset.value}),
+ "r5-tech":el=>dispatch({type:"r5-tech",value:+el.dataset.value}),
+ "r5-dose-inc":()=>dispatch({type:"r5-dose",delta:1}),"r5-dose-dec":()=>dispatch({type:"r5-dose",delta:-1}),
+ "r5-small":()=>dispatch({type:"r5-small"}),
+ "r5-pattern-bass":el=>dispatch({type:"r5-pattern",part:"bass",value:el.dataset.value}),
+ "r5-pattern-treble":el=>dispatch({type:"r5-pattern",part:"treble",value:el.dataset.value}),
+ "r5-harmony-inc":()=>dispatch({type:"r5-harmony",delta:1}),"r5-harmony-dec":()=>dispatch({type:"r5-harmony",delta:-1}),
+ "r5-groove":el=>dispatch({type:"r5-groove",value:el.dataset.value}),
+ "r5-trade":()=>dispatch({type:"r5-trade"}),
+ "r5-recital":el=>dispatch({type:"r5-recital",criterion:el.dataset.criterion,value:el.dataset.value}),
+ "r5-take-sel":el=>dispatch({type:"r5-take-sel",value:el.dataset.value}),
+ "r5-take-own":()=>dispatch({type:"r5-take-own"}),
+ "r5-project-cancel":()=>dispatch({type:"r5-project",msg:"Restore cancelled — current version unchanged."}),
+ "r5-project-collision":()=>dispatch({type:"r5-project",msg:"Collision preview (simulated): restoring v2 would replace v3. Keep, replace, or cancel in Export — no silent overwrite."}),
+ "r5-project-export":()=>dispatch({type:"r5-project",msg:"Private export preview (simulated): MusicXML + MIDI + PDF, takes excluded, nothing uploaded."}),
+ "r5-delayed-due":()=>dispatch({type:"r5-delayed",value:"due"}),
+ "r5-delayed-unavail":()=>dispatch({type:"r5-delayed",value:"unavailable"}),
+ "search-open":openSearch,"search-close":closeSearch,
+ "search-go":el=>{closeSearch();dispatch({type:"nav",route:el.dataset.route,tab:el.dataset.tab||undefined});render(true);}
+};
+document.addEventListener("click",e=>{
+ const el=e.target.closest("[data-act]");if(!el)return;
+ const fn=ACTIONS[el.dataset.act];if(fn)fn(el);
+});
+document.addEventListener("input",e=>{if(e.target.dataset.input)reduce(S,{type:"import-field",key:e.target.dataset.input,value:e.target.value});if(e.target.id==="tuneName")reduce(S,{type:"r5-tune-name",value:e.target.value});if(e.target.id==="journalText")reduce(S,{type:"r5-journal-draft",value:e.target.value});});
+document.addEventListener("change",e=>{
+ if(e.target.dataset.change==="goal")dispatch({type:"goal",value:e.target.value});
+ if(e.target.dataset.change==="r5-rep")dispatch({type:"r5-rep",key:e.target.dataset.key,value:e.target.value});
+});
+document.addEventListener("keydown",e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openSearch();return;}
+ if(e.key==="Escape"){if(document.getElementById("confirmDlg").open)return;const ov=document.getElementById("searchOverlay");if(!ov.hidden){closeSearch();return;}dispatch({type:"stop"});return;}
+ if(e.key==="Tab"&&!document.getElementById("searchOverlay").hidden){
+ const nodes=[...document.getElementById("searchBox").querySelectorAll("input,button:not([disabled])")];
+ const first=nodes[0],last=nodes[nodes.length-1];
+ if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+ else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+ return;
+ }
+ if(e.key===" "&&e.target===document.body){e.preventDefault();dispatch(S.task.playing?{type:"pause"}:{type:"play"});}
+ if((e.key==="Enter"||e.key===" ")&&e.target.classList&&e.target.classList.contains("fretcell")){
+  e.preventDefault();dispatch({type:"exercise-select",string:+e.target.dataset.string,fret:+e.target.dataset.fret});}
+});
+const SEARCH_INDEX=[...TABS.map(t=>({label:t[1]+" tab",route:t[2],tab:t[0]})),
+ ...ROUTE_MAP.map(r=>({label:r[0]+" "+r[1],route:r[2],tab:PARENT_TAB[r[2]]})),
+ {label:"Guided task",route:"guided",tab:"today"},{label:"C4 exercise",route:"exercise",tab:"learn"},
+ {label:"Score reader",route:"score",tab:"play"},{label:"Print preview",route:"print",tab:"create"}];
+function openSearch(){if(!document.getElementById("searchOverlay").hidden)return;lastFocus=document.activeElement;const ov=document.getElementById("searchOverlay");ov.hidden=false;
+ const inp=document.getElementById("searchInput");inp.value="";renderSearch("");inp.focus();}
+function closeSearch(){document.getElementById("searchOverlay").hidden=true;if(lastFocus&&lastFocus.isConnected)lastFocus.focus();else document.getElementById("main").focus();lastFocus=null;}
+function renderSearch(q){
+ const hits=SEARCH_INDEX.filter(x=>x.label.toLowerCase().includes(q.toLowerCase())).slice(0,12);
+ document.getElementById("searchResults").innerHTML=hits.length?hits.map(x=>'<button data-act="search-go" data-route="'+x.route+'" data-tab="'+(x.tab||"")+'">'+esc(x.label)+" → "+x.route+"</button>").join(""):"<p>No matches.</p>";
+}
+document.getElementById("searchInput").addEventListener("input",e=>renderSearch(e.target.value));
+document.getElementById("searchInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter"){const first=document.querySelector("#searchResults button");if(first)first.click();}
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){reduce(S,{type:"stop"});render();}});
+document.getElementById("confirmDlg").addEventListener("cancel",()=>{confirmAction=null;});
+render();
+assertionResults=runAssertions();
+</script>
+</body>
+</html>
