@@ -1,4 +1,4 @@
-name: R8R1 design-only browser evidence
+name: R8R2 design-only browser evidence
 on:
   push:
     branches: [dotagnan/design-review]
@@ -20,13 +20,13 @@ jobs:
           python3 -m playwright install --only-shell chromium
       - name: Check exact R8 plus score-first and focus evidence
         run: |
-          node docs/design-review/round-8r1/verify.cjs
-          python3 docs/design-review/round-8r1/browser_verify.py 'docs/design-review/round-8r1/Round 8R1 Prototype.html' --sha256 80e793808e68d1e3e63f8b0301303bab8a0c39dbdc337f9042a630a0270e616c --out design-browser-evidence
+          node docs/design-review/round-8r2/verify.cjs
+          python3 docs/design-review/round-8r2/browser_verify.py 'docs/design-review/round-8r2/Round 8R2 Prototype.html' --sha256 e9926e192b8fad65f528db7a8ad49cfeccf21404f8170e796c15cb7c907ac0e8 --out design-browser-evidence
       - name: Preserve review captures and findings
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: r8r1-browser-design-evidence
+          name: r8r2-browser-design-evidence
           path: design-browser-evidence
           retention-days: 1
           if-no-files-found: warn
