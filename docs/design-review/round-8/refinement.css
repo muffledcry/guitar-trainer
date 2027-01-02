@@ -1,0 +1,97 @@
+/* R8: intentional editorial surfaces; distinct from diagnostic model harness. */
+:root{--radius:4px}
+body:not(.performance) .brand small{font-size:.66rem;letter-spacing:.08em;text-transform:uppercase}
+header.top{border-bottom:1px solid var(--line)}
+.card,.card.hero,.perform-main,.musicwrap,.rail{box-shadow:none}
+body:not(.performance) .card.hero{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+body:not(.performance) .card.hero>.grid>.card{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+body:not(.performance) .card.hero>.grid>.card h3{margin:0 0 .4rem}
+body:not(.performance) button:not(.primary):not(#stopBtn){border-radius:4px}
+nav.tabs button{border:0;border-radius:0;background:transparent;border-bottom:2px solid transparent;text-decoration:none;box-shadow:none}
+nav.tabs button[aria-current="page"]{color:var(--ink);background:transparent;border-bottom-color:var(--accent);text-decoration:none;box-shadow:none}
+nav.tabs button:hover{background:var(--surface2)}
+#transport button{border-radius:5px}
+#transport #stopBtn{border-radius:5px}
+#transport .transport-primary{background:var(--surface)}
+body[data-route="home"] .home-hero{border-top:0;gap:.6rem}
+.home-hero .home-score{margin:0}
+.home-score .musicwrap{border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent;border-radius:0}
+.home-hero .planstrip{border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:.8rem 0}
+.home-hero .planstrip .seg{background:transparent;border:0;border-left:1px solid var(--line);border-radius:0}
+.home-hero .planstrip .seg:first-child{border-left:0}
+.studio-page .studio-object{border-top:2px solid var(--accent);border-bottom:1px solid var(--line);padding:1rem 0 1.2rem;margin:1rem 0;background:transparent}
+.object-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap}
+.object-heading h3{font-size:1.5rem;margin:0 0 .5rem}
+.draft-sheet{background:var(--surface);padding:.6rem max(.2rem,3%);border-radius:0;border:1px solid var(--line)}
+.draft-sheet svg{width:100%;height:auto;max-height:255px;border:0;background:transparent}
+.studio-index{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.studio-line{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:1px solid var(--line);padding:.65rem 0;min-width:0}
+.studio-line h3{margin:.1rem 0 .2rem}
+.studio-line p{margin:.1rem 0;color:var(--muted)}
+.evidence-timeline{list-style:none;padding:0;margin:0}
+.evidence-timeline li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:.7rem;position:relative;padding:.6rem 0;border-bottom:1px solid var(--line)}
+.ev-mark{display:grid;place-items:center;align-self:start;width:40px;height:40px;border:1px solid var(--line);color:var(--accent);border-radius:50%;font-size:1.1rem}
+.evidence-timeline li h3{font-size:1.1rem;margin:.1rem 0}
+.evidence-timeline li p{margin:.1rem 0}
+#crumb{font-size:.87rem;font-weight:600}
+body.performance header.top{padding:.2rem 0}
+body.performance .perform-main{padding:.35rem .45rem;border:0;border-radius:0;background:transparent}
+body.performance .perform-main .musicwrap{padding:0;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;background:var(--surface)}
+body.performance .perform-main svg{background:transparent}
+body.performance .perform-main .phase{font-size:1.16rem;line-height:1.15;margin:.05rem 0}
+body.performance .performance-top{align-items:center;gap:.15rem;margin:0}
+body.performance .performance-top .eyebrow{margin:0;font-size:.78rem}
+body.performance .performance-top button{min-height:48px;padding:.2rem .5rem}
+body.performance .perf-secondary{display:none}
+body.performance .register-line{font-size:.72rem;line-height:1.2;margin:.15rem 0 .25rem}
+body.performance .portrait-score{display:none}
+body.performance .landscape-score{display:block}
+body.performance .compact-score svg{min-width:0}
+body.performance .perform-main .zoomwrap svg{display:block;width:100%;height:auto;max-height:calc(100dvh - 245px)}
+body.performance .rail{border:0;border-left:1px solid var(--line);border-radius:0;padding-left:1rem}
+body.performance .rail h3{border-bottom:1px solid var(--line);padding-bottom:.2rem}
+body.performance .perform-main .panel{border:1px solid var(--line);border-radius:0;background:var(--surface)}
+body.performance #transport #stopBtn{border-radius:4px}
+body.performance #transport .performance-footer-controls button{border-radius:4px}
+body.performance .panel button{border-radius:4px}
+@media(max-width:760px) and (min-height:481px){
+ html:not(.big) body:not(.performance) nav.tabs{display:grid;grid-template-columns:repeat(5,minmax(48px,1fr));gap:0;margin:.15rem 0 .35rem}
+ html:not(.big) body:not(.performance) nav.tabs button{min-width:48px;min-height:48px;font-size:.85rem;padding:.15rem .1rem}
+ body:not(.performance) #app{padding:0 .5rem .65rem}
+ body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 245px)}
+}
+@media(max-width:480px) and (min-height:600px){
+ body.performance .portrait-score{display:block}
+ body.performance .landscape-score{display:none}
+ body.performance #app{padding:0 .25rem}
+ body.performance .perform-main{padding:.15rem}
+ html:not(.big) body.performance .perform-main .zoomwrap svg{width:100%;max-height:calc(100dvh - 205px)}
+ html.big body.performance .perform-main .zoomwrap svg{width:100%;min-width:0;max-height:calc(100dvh - 300px)}
+ html.big body.performance .brand{font-size:.85rem}
+ html.big body.performance .performance-top .eyebrow{font-size:.6rem}
+ html.big body.performance .perform-main .phase{font-size:.77rem}
+ html.big body.performance .register-line{font-size:.52rem}
+ html.big body.performance #app header.top{padding:0}
+ html.big body.performance .performance-top button{font-size:.65rem}
+}
+@media(min-width:481px) and (max-width:999px) and (min-height:481px){
+ html:not(.big) body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 220px)}
+}
+@media(min-width:1000px) and (min-height:481px){
+ html:not(.big) body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 190px)}
+ .studio-index{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:2rem}
+}
+@media(max-height:480px) and (min-width:700px){
+ body.performance #app{padding:.1rem .25rem}
+ body.performance .perform-main{padding:0}
+ body.performance header.top{padding:0}
+ body.performance .brand{font-size:.95rem}
+ body.performance .brand-mark{width:1.5rem;height:1.5rem}
+ body.performance .performance-top .eyebrow{font-size:.65rem}
+ body.performance .performance-top button{min-height:48px}
+ body.performance .register-line{font-size:.63rem}
+ body.performance .perform-main .phase{font-size:.85rem}
+ body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 125px);min-width:0}
+ html.big body.performance .perform-main .zoomwrap svg{max-height:calc(100dvh - 150px);min-width:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

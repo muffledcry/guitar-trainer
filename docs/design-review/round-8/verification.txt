@@ -1,0 +1,73 @@
+pitch=fret arithmetic all events; melody measure 1 sums to 4 beats; melody measure 2 sums to 4 beats; bass measure 1 sums to 4 beats; bass measure 2 sums to 4 beats; tie same pitch; C4 positions exact; no simultaneous same-string conflict; save while idle rejected; record denied → denied state; save after deny rejected; record→listen silent transition rejected; record→stop→save valid path; Follow descriptor never says Anchor; Follow has no fixed grade; Back returns Home; theme/200% retains measure+loop+draft; Stop halts, loop pref retained, UI stopped; Next advances step; all app/transport buttons bound or disabled (21 checked); route map covers F22–F47 + L1–L5 (31); scenarios J01–J18 defined; ear answer withheld before playback; ear interval correct after playback; transfer phrase differs from practice phrase; delayed evidence labeled simulated, not relabeled familiarity; capstone blocked until all criteria rated; capstone completes self-directed, no independent mastery claim; fingering alternatives same sounding pitch; C4 cells standard capo0 = B1+G5; capo 2 recomputes C4 cells; drop D recomputes string 6 pitch; genre filter + play assignment state; composition progression advances motif→variation→contrast; export cancel leaves stage done with no overwrite claim; 58 stable lesson IDs unique; incomplete draft totals detected; new routes have parent tabs; R5 routes have parent tabs; perf phase preparation→mid-phrase→paused→end; perf mid-phrase; perf paused holds position; perf end-on-win; section loop m2 only; measure traversal moves cursor; voice mute bass only; solo melody overrides; empty journal records nothing; journal is self-report not evidence; drill playback honestly unavailable; repertoire held filter isolates held item; custom tuning validates and applies; invalid custom tuning rejected, profile unchanged; tuning cancel closes editor unchanged; TAB remap arithmetic under drop D; bass pattern independent of treble; trade-fours role flips after 4 bars; delayed unavailable not relabeled; 26 style profiles intact; R6 single transport on guided (no duplicate Play); R6 single transport on perform; R6 cue-free invalidated by nav while paused; R6 cue-free invalidated by Back; R6 closed tuning editor immutable; R6 duplicate tuning name case-insensitive rejected; R6 composer-incomplete never crashes on short draft; R6 invalid duration rejected; R6 reopen restores saved draft; R6 undo after reopen returns pre-reopen draft; R6 budget capped at 45 and plan synced; R6 one plan state mirrors phase+step; R6 evidence identity on seed records; R6 new evidence gets next identity; R6 journal identity separate from evidence; R6 standard profile aligned; R6 drop-D hold misaligns bass only; R6 misalignment blocks simulated play; R6 explicit acknowledgement permits score-pitch playback; R6 profile change resets acknowledgement; R6 remap reaches score pitch on same string; R6 score pitch immutable under profiles; R6 long score 8 measures; R6 long melody+bass sum 4 every measure; R6 inner voice enters m5 and sums 4; R6 long pitch arithmetic; R6 zoom out widens window to 4 measures; R6 jump to m8 keeps cursor in window; R6 zoom in narrows to 1 measure at cursor; R6 window traversal moves cursor with window; R6 marks cover all 10 canonical events; R6 every pitched event has both-hand marks; R6 sustain conflict flagged, not hidden; R6 ear answer withheld before simulated playback; R6 ear attempt feedback, no evidence created; R6 five ear drills incl dictation; R6 technique step-through advances; R6 technique pain stop state; R6 independent-bass sequence completes bounded; R6 bass self-check is reflection only; R6 canonical draft validates; R6 inserted note warns TAB assignment missing; R6 incomplete draft fails validation; R6 export held while validation fails; R6 same-string overlap detected; R6 tie pitch mismatch detected; R6 provenance names project owner + validation; R6 no-mic state explicit; R6 cancel returns to idle, no evidence; R6 capture ownership recorded
+PASS all 109 inherited and Round 6 assertions with nonzero button count
+PASS record revoke stops capture and restore never resumes
+PASS global stop creates unsaved take, clears playback/reference
+PASS saved take separate and no overwrite; explicit delete enables second take
+PASS quota failure retains unsaved; discard explicitly clears
+PASS navigation away from capture retains partial take
+PASS listening revoke and stop do not create take
+PASS pause mid count-in preserves pending beats
+PASS four beat count-in, position does not move during 8 half ticks
+PASS pause live score and resume without count-in
+PASS replay after end resets exact head
+PASS loop wraps with same measure and beat
+PASS live tempo re-arms half-beat timer and tick does not replace DOM
+PASS Follow rejects dropout and switches hold/resync only
+PASS all mapped and scenario routes have real parent tab
+PASS all 41 route templates contain action IDs in actual ACTIONS table
+PASS D5 pitch is equal at both arrangement positions
+PASS staff cursor exact onset and whole note no stem, distinct rests
+PASS composer starts with rests and complete per-voice totals; incomplete draft warning; reopen exact
+PASS manual card retains typed values; escaped HTML; no fake score
+PASS valid and warning previews differ; cancel adds nothing
+PASS held library row has no Open action
+PASS cue-free rehearsal no unsupported unseen assessment claim
+PASS active pressed selector explicitly overrides primary text color
+PASS six tunings match known open MIDI for all strings; capo offsets exact
+PASS tuner label uses open pitch after Drop D and capo; exercise uses capo-relative pitch
+PASS profile range shrink clears old selected answer and reveal state
+PASS instrument physical fret count and capo constrain view range
+PASS keyboard alternative to grid uses visible string and fret controls, no pre-answer shortcuts
+PASS exact 58 actual ids, no generated persistence keys or false Open buttons
+PASS style catalog 26 authentic records and search matches accent-insensitive Segovia
+PASS ear simulation not an actual score; no answer pitch/card revealed before response
+PASS sight notation remains visible at zero cue level, no answer text or tab-like positions
+PASS sight fade clears prior reveal, no claim of fresh unseen evidence
+PASS sight and transfer pitch/fret exact and full bars
+PASS transfer refuses finish before start, shows notation not note names, and cannot double-count or relabel
+PASS capstone cannot bypass rehearsal/transfer or claim secure after cue change
+PASS valid cue-free run then low ratings completes review, not mastery, one evidence entry only
+PASS genre selection produces named manual practice card, not wrong fixed-score playback
+PASS restore cancel retains version; explicit replacement updates version
+PASS cue fade opacity removed and 200% desktop text remains relative
+PASS performance has one Play/STOP action set, compact measure slices, reachable exit
+PASS loop m2 selects first included beat; playback stays inside section; explicit seek disables loop outside
+PASS measure seek uses live task position, not stale independent selection
+PASS previous step clears historical cue-free completion; active solo audible even if muted
+PASS cue-free performance hides TAB and answer list; compact and wide score retain notation
+PASS custom profiles distinct, named escaped and independent; reset does not retain prior data
+PASS custom cancel and duplicate reject preserve active tuning; invalid save no editor
+PASS plan respects budget and selected step launches correct route
+PASS journal draft remains during state updates, save is not evidence
+PASS composer inserts note and rest in selected voice with recomputed timeline; undo and remove safe
+PASS all eight new routes reachable from five primary destinations without harness
+PASS long score has finite coordinates for sharp notes, correct staff geometry and 4/4
+PASS all long score eight measures valid string/pitch, no overlapping same-string intervals
+PASS alternate TAB physically remaps G2 from fret 3 to fret 5 in Drop D
+PASS acknowledgement permits only score-only simulated playback, withdrawal halts active run
+PASS profile, capo, instrument and TAB changes stop live practice and invalidate alignment
+PASS new ear drill does not reveal simulated pitch pair until choice or create ear evidence
+PASS draft validation rejects gaps, illegal measure/voice, fret range, nonreciprocal or noncontiguous ties
+PASS evidence binds plan version and goal, historical journal cannot silently rebind
+PASS captured take retains initiating plan version, owner and route after goal change
+PASS restore requires collision preview and updates both version projections, retires derivative
+PASS 8vb guitar notation register moves written pitch exactly one octave without changing MIDI/TAB
+PASS both register variants retain full two-measure score, exact duration marks and finite coordinates
+PASS fretboard explicitly labels open/fret and nut, left-handed geometry remains readable
+PASS leaving a playing or paused performance stops playback and records a non-evidence attempt
+PASS normal family has compact scoped transport, Play leads directly into original study
+Total independently exercised groups: 67
+PASS Home exposes one scoped Play and Tuner
+PASS Draft preview follows source draft changes, progress separates evidence
+PASS Portrait engraves the same measure without changing canonical objects
+Total independently exercised groups: 70
