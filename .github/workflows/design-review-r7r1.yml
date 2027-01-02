@@ -1,4 +1,4 @@
-name: R7R3 design-only browser evidence
+name: R7R4 design-only browser evidence
 on:
   push:
     branches: [dotagnan/design-review]
@@ -18,14 +18,14 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check playwright==1.62.0
           python3 -m playwright install --only-shell chromium
-      - name: Check exact R7R3 and capture design-only evidence
+      - name: Check exact R7R4 and capture design-only evidence
         run: |
-          python3 docs/design-review/round-7r3/browser_verify.py 'docs/design-review/round-7r3/Round 7R3 Prototype.html' --sha256 9b07dbf5bffe3d2937b4770463aef532e876cb944aed7f736a49eb43f5528c9c --out design-browser-evidence
+          python3 docs/design-review/round-7r3/browser_verify.py 'docs/design-review/round-7r3/Round 7R3 Prototype.html' --sha256 76639084477b5ba25f8e77dfae64f8bf26a8a6e52861476dd8d01e75cdfc7f28 --out design-browser-evidence
       - name: Preserve short-lived review captures and findings
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: r7r3-browser-design-evidence
+          name: r7r4-browser-design-evidence
           path: design-browser-evidence
           retention-days: 1
           if-no-files-found: warn
