@@ -1,0 +1,31 @@
+name: R7R1 design-only browser evidence
+on:
+  push:
+    branches: [dotagnan/design-review]
+    paths: [.github/workflows/design-review-r7r1.yml]
+permissions:
+  contents: read
+jobs:
+  render:
+    if: github.repository == 'muffledcry/guitar-trainer' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Resolve browser-only tooling
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.62.0
+          python3 -m playwright install --only-shell chromium
+      - name: Check exact R7R1 and capture design-only evidence
+        run: |
+          python3 docs/design-review/round-7r1/browser_verify.py 'docs/design-review/round-7r1/Round 7R1 Prototype.html' --sha256 378d943a38bb551f7b0e8e003ff122b8f7b629fb5ca8e6dda7b1af5bcb141776 --out design-browser-evidence
+      - name: Preserve short-lived review captures and findings
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: r7r1-browser-design-evidence
+          path: design-browser-evidence
+          retention-days: 1
+          if-no-files-found: warn
